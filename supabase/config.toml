@@ -1,0 +1,5 @@
+project_id = "student-voice"
+
+[functions.student-voice]
+# This endpoint includes public actions and checks admin tokens itself.
+verify_jwt = false

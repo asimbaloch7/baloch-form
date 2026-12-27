@@ -1,0 +1,27 @@
+import { Link } from 'react-router-dom';
+import { useLanguage } from '../components/Language';
+
+export function LegalPage({ kind }: { kind: 'privacy' | 'rules' }) {
+  const { t } = useLanguage();
+  const privacy = kind === 'privacy';
+  return <article className="container narrow page-space legal">
+    <Link to="/" className="secondary-link">{t('Back to home', 'ہوم پر واپس')}</Link>
+    <h1 className="page-title">{privacy ? t('Privacy notice', 'رازداری کا نوٹس') : t('Prize draw rules', 'قرعہ اندازی کے اصول')}</h1>
+    {privacy ? <>
+      <h2>{t('What we collect', 'ہم کیا جمع کرتے ہیں')}</h2>
+      <p>{t('Education level, institution type, age group, optional district, answers about student challenges, and an email for verification and prize contact. Please do not include names, roll numbers, phone numbers, or sensitive personal details in your answers.', 'تعلیمی سطح، ادارے کی قسم، عمر کا گروپ، اختیاری ضلع، تعلیمی مسائل کے جوابات اور تصدیق و انعام کے لیے ای میل۔ اپنے جوابات میں نام، رول نمبر، فون نمبر یا حساس ذاتی معلومات شامل نہ کریں۔')}</p>
+      <h2>{t('How we use it', 'معلومات کا استعمال')}</h2>
+      <p>{t('We use responses to understand student problems. Contact information is kept separately and is not included in public statistics or research exports. The email is used for verification and contacting the winner, not marketing.', 'جوابات تعلیمی مسائل سمجھنے کے لیے استعمال ہوتے ہیں۔ رابطے کی معلومات الگ رکھی جاتی ہیں اور عوامی اعداد و شمار یا تحقیقی برآمدات میں شامل نہیں ہوتیں۔ ای میل تصدیق اور فاتح سے رابطے کے لیے ہے، تشہیر کے لیے نہیں۔')}</p>
+      <h2>{t('Students under 18', '18 سال سے کم طلبہ')}</h2>
+      <p>{t('Students under 18 need appropriate guardian permission and should use their guardian’s email with permission. Participation should be voluntary.', '18 سال سے کم طلبہ کو سرپرست کی اجازت اور ان کی اجازت سے ان کی ای میل استعمال کرنے کی ضرورت ہے۔ شرکت رضاکارانہ ہے۔')}</p>
+      <h2>{t('Retention and contact', 'ریکارڈ اور رابطہ')}</h2>
+      <p>{t('Contact data is intended for deletion after prize resolution and any announced claim period; anonymized research may be retained. Use the organizer’s website for privacy questions or deletion requests.', 'انعام اور اعلان کردہ دعویٰ کی مدت کے بعد رابطے کا ڈیٹا حذف کرنا مقصود ہے۔ گمنام تحقیق برقرار رہ سکتی ہے۔ رازداری یا حذف کرنے کی درخواست کے لیے منتظم کی ویب سائٹ استعمال کریں۔')} <a href="https://balochcoder.com/contact" target="_blank" rel="noreferrer">Baloch Coder</a>.</p>
+    </> : <>
+      <p>{t('No purchase or payment is required. One eligible verified email per campaign is permitted in this first version. All valid entries have the same chance, regardless of survey answers.', 'خریداری یا ادائیگی ضروری نہیں۔ پہلے ورژن میں فی مہم ایک اہل تصدیق شدہ ای میل کی اجازت ہے۔ تمام اہل شرکاء کے امکانات برابر ہیں۔')}</p>
+      <p>{t('Entries must be submitted and verified before closing. An administrator can run one recorded random draw after the scheduled draw time. One winner receives the advertised prize.', 'جوابات اختتام سے پہلے جمع اور تصدیق ہونا ضروری ہیں۔ مقررہ وقت کے بعد ایک ریکارڈ شدہ بے ترتیب قرعہ اندازی ہوگی۔ ایک فاتح کو اعلان کردہ انعام ملے گا۔')}</p>
+      <p>{t('The organizer will contact the winner using their verified email. Do not pay anyone to claim the prize. Guardian permission is required for students under 18.', 'منتظم فاتح سے تصدیق شدہ ای میل کے ذریعے رابطہ کرے گا۔ انعام لینے کے لیے کسی کو ادائیگی نہ کریں۔ 18 سال سے کم طلبہ کے لیے سرپرست کی اجازت ضروری ہے۔')}</p>
+      <p>{t('Campaign dates and the prize amount appear on the home page. The draw is subject to finalized eligibility and claim rules before launch.', 'مہم کی تاریخیں اور انعام کی رقم ہوم پیج پر ہیں۔ آغاز سے پہلے اہلیت اور دعوے کے حتمی اصول طے ہوں گے۔')}</p>
+    </>}
+    <p className="notice">{t('Draft notice: the organizer must review and finalize these terms before launch.', 'مسودہ: منتظم آغاز سے پہلے ان شرائط کا جائزہ لے اور حتمی شکل دے۔')}</p>
+  </article>;
+}
