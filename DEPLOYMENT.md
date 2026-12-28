@@ -103,11 +103,11 @@ A subsequent Git push can trigger a Pages deployment. Database migrations and fu
 ## 6. Finalize campaign before going live
 
 1. Review the privacy notice and prize promotion rules with applicable local requirements, especially participation by minors. Finalize the age/guardian-consent process, email sharing policy, prize claim deadline, eligibility and any redraw procedure. A checkbox is only a self-attestation, not verified guardian consent. Revise the UI and operational process as required.
-2. Sign in as the owner and open **Campaign**. In **Review campaign rules**, complete all four bilingual policy texts (replace every bracketed draft prompt), confirm review, then **Save & approve rules**. The public legal pages render the saved version. The application does not automatically enforce a prize claim deadline or delete contacts; organize these processes yourself.
+2. Sign in as the owner and open **Campaign**. In **Review campaign rules**, choose the prize-claim window and deletion deadline. The editor generates both English and Urdu privacy notices and prize rules, with no manual text fields or placeholders. Preview both languages and confirm review, then **Save & approve rules**. The public legal pages render the saved version. The application does not automatically enforce a prize claim deadline or delete data; organize these processes yourself. Previously approved documents are kept until the owner explicitly approves a replacement.
 3. Set the campaign dates in Pakistan time and **Save schedule** if changed. The publish checklist shows unsaved dates, missing review, expired closing time and missing email/bot protection secrets. Do not publish a live campaign while the public URL points to localhost.
 4. Once ready, **Publish campaign**. The backend permits submissions only from scheduled opening until closing. Manual closure stops both new submissions and unfinished verification; there is no grace period. Rules and their recorded version are locked after publishing.
 
-For an existing installation, pull the updated code and run `supabase db push --remote` then `supabase functions deploy student-voice --no-verify-jwt --use-api` before using the review workflow. The new migration is additive and does not delete responses, campaigns or admin accounts. Do not manually mark rules reviewed.
+For an existing installation, the structured editor uses the same approval API. If the campaign review migration has already been applied and the updated Edge Function deployed, simply pull the new frontend and restart the dev server. Otherwise, run `supabase db push --remote` and `supabase functions deploy student-voice --no-verify-jwt --use-api` first. Do not manually mark rules reviewed.
 
 ## 7. Live smoke-test checklist (test project, not real students)
 
@@ -129,32 +129,11 @@ Do not perform a real draw while testing. In production, export appropriately de
 
 The system stores the minimum structured background data; it never requests names, IDs, roll numbers, phone numbers, or exact addresses. The student may nevertheless accidentally enter sensitive details in free text. Keep research data private until reviewed.
 
-Proposed retention: decide and announce an actual retention period before launch. After closing and prize/claim resolution, remove contact data and expired pending records from the database. Back up only necessary, redacted research. The system does **not** delete contact data automatically. Only execute cleanup after verifying the campaign and the policy's retention period. Example (review, back up eligible research, and use the actual campaign UUID):
+The structured policy generator follows this event-based retention policy: delete individual survey responses and contact information after the campaign has closed, the project idea has been finalized by the team, and prize administration (including any claim deadline) is resolved. The organizer chooses the cleanup window. The default is as soon as all three conditions are complete. Only non-identifying aggregate findings may be retained.
 
-```sql
--- Example: remove contacts for a finished campaign after the policy's retention period.
--- This is irreversible; only run with organizer authorization after claim resolution.
-update public.participants
-set email = null, token_hash = null, token_expires_at = null
-where campaign_id = 'YOUR_COMPLETED_CAMPAIGN_UUID'
-  and exists (
-    select 1 from public.lucky_draws d
-    where d.campaign_id = participants.campaign_id
-      and d.awarded_at < now() - interval '30 days'
-  );
+**Important:** this is an organizer-operated process, not an automatic delete job. Keep the campaign, admin accounts and service credentials intact. Before deletion, confirm the campaign ID, that submissions are closed, that the team no longer needs individual answers, and that the prize/claim process is finished. Save only non-identifying aggregate findings if needed. Remove identifiable survey exports, copies and contact details from team-controlled systems.
 
--- Delete pending responses after closure and expiration.
--- The participant and email-send event rows cascade; no prize entry is linked to pending responses.
-delete from public.survey_responses
-where campaign_id = 'YOUR_COMPLETED_CAMPAIGN_UUID'
-  and verified_at is null
-  and exists (
-    select 1 from public.campaigns c
-    where c.id = survey_responses.campaign_id
-      and c.status in ('closed','completed')
-      and coalesce(c.closed_at,c.closes_at) < now() - interval '30 days'
-  );
-```
+When carrying out a future authorized campaign cleanup, account for the existing foreign keys: the draw record references the prize entry, which references the participant, which references the survey response. Delete the finished campaign's draw record and prize entries before deleting its survey responses (participant and email-send rows then cascade). Carry out the scoped cleanup as one transaction only after verifying the campaign ID and operational conditions. The existing public counter is derived from prize entries, so it will reset after full deletion; if you want to keep the historical total visible, implement an aggregate archive before deleting records. The application does not yet provide a dedicated full-deletion action or archive.
 
 Review backups, provider logs and data deletion requirements too. Supabase free projects can pause after inactivity; export appropriate research and check project status before future campaigns.
 

@@ -134,26 +134,43 @@ test('revocation removes already displayed private data', async ({ page }) => {
 });
 
 
-test('draft campaign requires finalized bilingual policies, saved dates and delivery configuration before publish', async ({ page }) => {
+test('draft campaign generates bilingual policies, requires review, saved dates and delivery configuration before publish', async ({ page }) => {
   const backend = await mockBackend(page, false, true);
   await page.goto('/admin');
   await signIn(page, 'owner@example.test');
   await page.getByRole('button', { name: 'Campaign', exact: true }).click();
   const publish = page.getByRole('button', { name: 'Publish campaign' });
   await expect(publish).toBeDisabled();
-  await expect(page.getByText(/Complete and approve the campaign rules/)).toBeVisible();
+  await expect(page.getByText(/Review and approve the generated campaign rules/)).toBeVisible();
   await expect(page.getByText(/Brevo API key/)).toBeVisible();
   const approve = page.getByRole('button', { name: 'Save & approve rules' });
   await expect(approve).toBeDisabled();
-  const privacy = 'This is the final privacy notice approved for the test campaign.';
-  await page.getByLabel('Privacy notice (English)').fill(privacy);
-  await page.getByLabel('Privacy notice (Urdu)').fill('یہ اس آزمائشی مہم کے لیے حتمی رازداری کا نوٹس ہے۔');
-  await page.getByLabel('Prize draw rules (English)').fill('These are the finalized approved prize draw rules for the test campaign.');
-  await page.getByLabel('Prize draw rules (Urdu)').fill('یہ آزمائشی مہم کے لیے انعام کے حتمی منظور شدہ اصول ہیں۔');
-  await page.getByRole('checkbox', { name: /I have reviewed and finalized both languages/ }).check();
+  await expect(page.locator('textarea')).toHaveCount(0);
+  await expect(page.getByText('The team has finalized the project idea.')).toBeVisible();
+  const confirm = page.getByRole('checkbox', { name: /I have reviewed both generated policy texts/ });
+  await confirm.check();
+  await expect(approve).toBeEnabled();
+  await page.getByLabel('Prize claim window').selectOption('14');
+  await expect(confirm).not.toBeChecked();
+  await expect(page.locator('.policy-preview-document').getByText(/14 calendar days/)).toBeVisible();
+  await page.getByLabel('Delete student data').selectOption('7');
+  await expect(page.locator('.policy-preview-document').getByText(/within 7 calendar days/)).toBeVisible();
+  await page.locator('.policy-language').getByRole('button', { name: 'اردو' }).click();
+  await expect(page.locator('.policy-preview-document').getByText(/تینوں شرائط پوری ہونے کے بعد/)).toBeVisible();
+  await confirm.check();
   await approve.click();
   await expect(page.getByText('Campaign rules approved and saved.')).toBeVisible();
   await expect(publish).toBeDisabled();
+  // An approved document remains the source of truth across a fresh dashboard mount.
+  await page.reload();
+  await page.getByRole('button', { name: 'Campaign', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Change policy settings' })).toBeVisible();
+  await expect(page.locator('.policy-preview-document').getByText(/14 calendar days/)).toBeVisible();
+  await page.getByRole('button', { name: 'Change policy settings' }).click();
+  await expect(publish).toBeDisabled();
+  await expect(approve).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel changes' }).click();
+  await expect(page.locator('.policy-preview-document').getByText(/14 calendar days/)).toBeVisible();
   backend.configureEmail();
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(publish).toBeEnabled();
@@ -171,6 +188,9 @@ test('draft campaign requires finalized bilingual policies, saved dates and deli
   expect(backend.actions).toContain('admin.configure');
   expect(backend.actions).toContain('admin.open');
   await page.goto('/privacy');
-  await expect(page.getByText(privacy)).toBeVisible();
+  await expect(page.getByText(/our team finalizes its project idea/)).toBeVisible();
+  await expect(page.getByText(/within 7 calendar days after all three conditions are met/)).toBeVisible();
+  await page.goto('/rules');
+  await expect(page.getByText(/14 calendar days of the prize notification/)).toBeVisible();
   await expect(page.getByText(/Draft notice/)).toHaveCount(0);
 });
