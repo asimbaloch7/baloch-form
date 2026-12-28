@@ -5,13 +5,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 let db: PGlite;
 let campaignId: string;
+let termsVersion = 'v1-draft';
+const owner = '00000000-0000-4000-8000-000000000001';
+const policy = {
+  privacyEn: 'A final reviewed privacy notice for this test campaign.',
+  privacyUr: 'یہ اس آزمائشی مہم کے لیے حتمی رازداری کا نوٹس ہے۔',
+  rulesEn: 'A final set of approved prize rules for the test campaign.',
+  rulesUr: 'یہ آزمائشی مہم کے لیے انعام کے حتمی منظور شدہ اصول ہیں۔',
+};
 const hashA = 'a'.repeat(64);
 const hashB = 'b'.repeat(64);
 const hashC = 'c'.repeat(64);
 async function pending(email: string, hash: string) {
   return (await db.query<{ result: { send: boolean } }>(
     'select public.create_pending_response($1,$2,$3::jsonb,$4,$5) as result',
-    [campaignId, email, JSON.stringify({ level: 'university', problem: 'Test problem' }), 'v1-draft', hash],
+    [campaignId, email, JSON.stringify({ level: 'university', problem: 'Test problem' }), termsVersion, hash],
   )).rows[0].result;
 }
 async function verify(hash: string) {
@@ -39,7 +47,6 @@ describe('database migration and prize lifecycle (local PostgreSQL WASM)', () =>
     await db.exec('reset role');
   });
   it('grants the first confirmed owner only from the privileged server role', async () => {
-    const owner = '00000000-0000-4000-8000-000000000001';
     const ordinary = '00000000-0000-4000-8000-000000000002';
     const unconfirmed = '00000000-0000-4000-8000-000000000003';
     await db.query('insert into auth.users values ($1,now()),($2,now()),($3,null)', [owner, ordinary, unconfirmed]);
@@ -55,10 +62,29 @@ describe('database migration and prize lifecycle (local PostgreSQL WASM)', () =>
     expect((await db.query('select user_id from public.admins')).rows).toEqual([{ user_id: owner }]);
     await db.exec('reset role');
   });
+  it('requires a confirmed allowlisted owner, complete documents and recorded review before publishing', async () => {
+    await db.exec('set role authenticated');
+    await expect(db.query('select public.review_campaign_rules($1,$2,$3::jsonb)', [campaignId, owner, JSON.stringify(policy)])).rejects.toThrow(/permission denied/);
+    await db.exec('reset role');
+    await db.exec('set role service_role');
+    await expect(db.query('select public.review_campaign_rules($1,$2,$3::jsonb)', [campaignId, '00000000-0000-4000-8000-000000000002', JSON.stringify(policy)])).rejects.toThrow(/Unauthorized/);
+    await expect(db.query('select public.review_campaign_rules($1,$2,$3::jsonb)', [campaignId, owner, JSON.stringify({ ...policy, rulesEn: policy.rulesEn + ' [Complete me]' })])).rejects.toThrow(/Complete/);
+    await db.query('update public.campaigns set rules_reviewed=true where id=$1', [campaignId]);
+    await expect(db.query("select public.manage_campaign($1,'open')", [campaignId])).rejects.toThrow(/review/);
+    await db.query('select public.review_campaign_rules($1,$2,$3::jsonb)', [campaignId, owner, JSON.stringify({ ...policy, unrelated: 'never public' })]);
+    const record = (await db.query<{ rules_reviewed: boolean; legal_documents: typeof policy; rules_reviewed_by: string; terms_version: string }>('select rules_reviewed,legal_documents,rules_reviewed_by,terms_version from public.campaigns where id=$1', [campaignId])).rows[0];
+    expect(record.rules_reviewed).toBe(true);
+    expect(record.legal_documents).toEqual(policy);
+    expect(record.rules_reviewed_by).toBe(owner);
+    expect(record.terms_version).not.toBe('v1-draft');
+    termsVersion = record.terms_version;
+    await db.exec('reset role');
+  });
   it('accepts pending submissions only during an active campaign, suppresses duplicate sends and verifies exactly once', async () => {
     await expect(pending('a@example.com', hashA)).rejects.toThrow(/not accepting/);
-    await db.query("update public.campaigns set rules_reviewed=true, opens_at=now()-interval '1 minute', closes_at=now()+interval '1 day', draw_at=now()+interval '2 days' where id=$1", [campaignId]);
+    await db.query("update public.campaigns set opens_at=now()-interval '1 minute', closes_at=now()+interval '1 day', draw_at=now()+interval '2 days' where id=$1", [campaignId]);
     await db.query("select public.manage_campaign($1,'open')", [campaignId]);
+    await expect(db.query('select public.review_campaign_rules($1,$2,$3::jsonb)', [campaignId, owner, JSON.stringify(policy)])).rejects.toThrow(/draft/);
     expect((await pending('a@example.com', hashA)).send).toBe(true);
     expect((await pending('a@example.com', hashB)).send).toBe(false);
     expect((await db.query('select count(*)::int n from public.prize_entries')).rows[0]).toEqual({ n: 0 });
@@ -103,3 +129,4 @@ describe('database migration and prize lifecycle (local PostgreSQL WASM)', () =>
     expect((await db.query('select count(*)::int n from public.lucky_draws')).rows[0]).toEqual({ n: 1 });
   });
 });
+

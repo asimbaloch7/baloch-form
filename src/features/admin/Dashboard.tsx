@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, UsersRound, CircleCheck, Clock3, Inbox, RefreshCw, Gift, ChevronDown } from 'lucide-react';
-import { problemCategories as categoryOptions, type AdminOverview, type ApiRequest, type Campaign, type ResponseRow } from '../../../supabase/functions/_shared/contracts';
+import { problemCategories as categoryOptions, type AdminOverview, type ApiRequest, type ResponseRow } from '../../../supabase/functions/_shared/contracts';
 import { labels, levels, frequencies } from '../../../supabase/functions/_shared/survey';
 import { getOverview, request, isAccessError } from '../../lib/api';
-import { csvCell, formatDate, fromPakistanTime, pkr, toPakistanTime } from '../../lib/format';
+import { csvCell, formatDate, pkr } from '../../lib/format';
 import { Alert, Loading } from '../../components/Status';
+import { CampaignSettings } from './CampaignSettings';
 
 
 function downloadCsv(rows: ResponseRow[]) {
@@ -25,36 +26,6 @@ function ChartPanel({ title, data }: { title: string; data: { label: string; val
   return <section className="admin-card chart-panel"><h2>{title}</h2>
     {data.length === 0 && <p className="muted">No classified responses yet.</p>}
     {data.map((row) => <div className="bar-row" key={row.label}><div><span>{row.label}</span><strong>{row.value}</strong></div><div className="bar-track"><span style={{ width: `${row.value / max * 100}%` }}/></div></div>)}
-  </section>;
-}
-
-function CampaignSettings({ campaign, busy, act }: { campaign: Campaign; busy: boolean; act: (payload: ApiRequest) => void }) {
-  const [opens, setOpens] = useState(toPakistanTime(campaign.opensAt));
-  const [closes, setCloses] = useState(toPakistanTime(campaign.closesAt));
-  const [draw, setDraw] = useState(toPakistanTime(campaign.drawAt));
-  const [error, setError] = useState('');
-  return <section className="admin-card">
-    <div className="card-heading"><div><h2>Campaign settings</h2><p>All dates are in Pakistan Standard Time.</p></div><span className={`status-tag ${campaign.status}`}>{campaign.status}</span></div>
-    <form onSubmit={(e) => {
-      e.preventDefault(); setError('');
-      try {
-        const settings = { opensAt: fromPakistanTime(opens), closesAt: fromPakistanTime(closes), drawAt: fromPakistanTime(draw) };
-        if (!(settings.opensAt < settings.closesAt && settings.closesAt <= settings.drawAt)) throw new Error('Opening must be before closing, and draw must be at or after closing.');
-        act({ action: 'admin.configure', settings });
-      } catch (err) { setError(err instanceof Error ? err.message : 'Invalid date.'); }
-    }}>
-      <div className="date-grid">
-        <label className="input-label">Opens<input className="text-input" type="datetime-local" required value={opens} onChange={(e) => setOpens(e.target.value)} disabled={campaign.status !== 'draft'}/></label>
-        <label className="input-label">Closes<input className="text-input" type="datetime-local" required value={closes} onChange={(e) => setCloses(e.target.value)} disabled={campaign.status !== 'draft'}/></label>
-        <label className="input-label">Draw<input className="text-input" type="datetime-local" required value={draw} onChange={(e) => setDraw(e.target.value)} disabled={campaign.status !== 'draft'}/></label>
-      </div>
-      {error && <Alert>{error}</Alert>}
-      <div className="action-row">
-        {campaign.status === 'draft' && <><button className="button outline" disabled={busy}>Save schedule</button><button type="button" className="button primary" disabled={busy} onClick={() => { if (window.confirm('Publish the saved schedule? Confirm that privacy and draw rules are finalized.')) act({ action: 'admin.open' }); }}>Publish campaign</button></>}
-        {['active', 'scheduled'].includes(campaign.status) && <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm('Close the survey now? Pending verifications will no longer qualify.')) act({ action: 'admin.close' }); }}>Close submissions</button>}
-        {['closed', 'completed'].includes(campaign.status) && <p className="muted">Submissions are closed. The draw cannot be rerun.</p>}
-      </div>
-    </form>
   </section>;
 }
 
@@ -134,6 +105,7 @@ export function Dashboard({ onAccessDenied }: { onAccessDenied: () => void }) {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState('');
   const [tab, setTab] = useState<'overview' | 'responses' | 'campaign'>('overview');
   const refresh = useCallback(async () => {
     try { setOverview(await getOverview()); setError(''); }
@@ -143,8 +115,17 @@ export function Dashboard({ onAccessDenied }: { onAccessDenied: () => void }) {
   const levelData = useMemo(() => levels.map((level) => ({ label: labels[level].en, value: overview?.responses.filter((r) => r.answers.level === level).length ?? 0 })), [overview]);
   const categoryData = useMemo(() => categoryOptions.map((label) => ({ label, value: overview?.responses.filter((r) => r.category === label).length ?? 0 })).filter((r) => r.value > 0), [overview]);
   async function perform(payload: ApiRequest) {
-    setBusy(true); setError('');
-    try { await request(payload); await refresh(); }
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await request(payload);
+      const messages: Partial<Record<ApiRequest['action'], string>> = {
+        'admin.configure': 'Campaign schedule saved.',
+        'admin.reviewRules': 'Campaign rules approved and saved.',
+        'admin.open': 'Campaign published. It will accept responses during the saved schedule.',
+      };
+      setSuccess(messages[payload.action] ?? '');
+      await refresh();
+    }
     catch (err) { if (isAccessError(err)) { setOverview(null); onAccessDenied(); } else setError(err instanceof Error ? err.message : 'Action failed.'); }
     finally { setBusy(false); }
   }
@@ -157,6 +138,7 @@ export function Dashboard({ onAccessDenied }: { onAccessDenied: () => void }) {
       {(['overview', 'responses', 'campaign'] as const).map((v) => <button key={v} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}>{v[0].toUpperCase() + v.slice(1)}</button>)}
     </div><button className="button outline" disabled={busy} onClick={() => void refresh()}><RefreshCw size={16}/>Refresh</button></div>
     {error && <Alert>{error}</Alert>}
+    {!error && success && <p className="admin-success" role="status">{success}</p>}
     {tab === 'overview' && <>
       <div className="metrics-grid">
         <Metric label="Total received" value={campaign.count + overview.pendingCount} Icon={Inbox}/>
@@ -169,6 +151,7 @@ export function Dashboard({ onAccessDenied }: { onAccessDenied: () => void }) {
       <div className="admin-two"><ChartPanel title="Reported severity" data={[1,2,3,4,5].map((n) => ({ label: `${n} / 5`, value: verified.filter((r) => r.answers.severity === n).length }))}/><ChartPanel title="Existing solution effectiveness" data={['fully','partly','not_at_all'].map((v) => ({ label: labels[v].en, value: verified.filter((r) => r.answers.resolution === v).length }))}/></div>
     </>}
     {tab === 'responses' && <ResponseList rows={verified} act={act} busy={busy}/>}
-    {tab === 'campaign' && <><CampaignSettings key={campaign.id + campaign.opensAt + campaign.closesAt + campaign.drawAt} campaign={campaign} busy={busy} act={act}/><DrawPanel overview={overview} busy={busy} act={act}/></>}
+    {tab === 'campaign' && <><CampaignSettings key={campaign.id} overview={overview} busy={busy} act={act}/><DrawPanel overview={overview} busy={busy} act={act}/></>}
   </>;
 }
+

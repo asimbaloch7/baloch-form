@@ -1,13 +1,24 @@
 import { Link } from 'react-router-dom';
+import { useCampaign } from '../lib/useCampaign';
+import { Alert, Loading } from '../components/Status';
 import { useLanguage } from '../components/Language';
 
 export function LegalPage({ kind }: { kind: 'privacy' | 'rules' }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { campaign, error } = useCampaign();
   const privacy = kind === 'privacy';
+  const approved = campaign?.legal;
+  const text = approved ? (privacy ? (language === 'en' ? approved.privacyEn : approved.privacyUr) : (language === 'en' ? approved.rulesEn : approved.rulesUr)) : null;
   return <article className="container narrow page-space legal">
     <Link to="/" className="secondary-link">{t('Back to home', 'ہوم پر واپس')}</Link>
     <h1 className="page-title">{privacy ? t('Privacy notice', 'رازداری کا نوٹس') : t('Prize draw rules', 'قرعہ اندازی کے اصول')}</h1>
-    {privacy ? <>
+    {error ? <Alert>{t('Unable to load the current policy. Try again before participating.', 'موجودہ پالیسی لوڈ نہیں ہو سکی۔ شرکت سے پہلے دوبارہ کوشش کریں۔')}</Alert>
+      : !campaign ? <Loading/>
+      : text ? <>
+        <p className="policy-copy">{text}</p>
+        <p className="field-hint">{t('Policy version', 'پالیسی ورژن')}: {campaign.termsVersion}</p>
+        <p><a href="https://balochcoder.com/contact" target="_blank" rel="noreferrer">Baloch Coder</a></p>
+      </> : <>{privacy ? <>
       <h2>{t('What we collect', 'ہم کیا جمع کرتے ہیں')}</h2>
       <p>{t('Education level, institution type, age group, optional district, answers about student challenges, and an email for verification and prize contact. Please do not include names, roll numbers, phone numbers, or sensitive personal details in your answers.', 'تعلیمی سطح، ادارے کی قسم، عمر کا گروپ، اختیاری ضلع، تعلیمی مسائل کے جوابات اور تصدیق و انعام کے لیے ای میل۔ اپنے جوابات میں نام، رول نمبر، فون نمبر یا حساس ذاتی معلومات شامل نہ کریں۔')}</p>
       <h2>{t('How we use it', 'معلومات کا استعمال')}</h2>
@@ -23,5 +34,7 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'rules' }) {
       <p>{t('Campaign dates and the prize amount appear on the home page. The draw is subject to finalized eligibility and claim rules before launch.', 'مہم کی تاریخیں اور انعام کی رقم ہوم پیج پر ہیں۔ آغاز سے پہلے اہلیت اور دعوے کے حتمی اصول طے ہوں گے۔')}</p>
     </>}
     <p className="notice">{t('Draft notice: the organizer must review and finalize these terms before launch.', 'مسودہ: منتظم آغاز سے پہلے ان شرائط کا جائزہ لے اور حتمی شکل دے۔')}</p>
+    </>}
   </article>;
 }
+

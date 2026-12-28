@@ -132,3 +132,45 @@ test('revocation removes already displayed private data', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Survey dashboard' })).toHaveCount(0);
 });
+
+
+test('draft campaign requires finalized bilingual policies, saved dates and delivery configuration before publish', async ({ page }) => {
+  const backend = await mockBackend(page, false, true);
+  await page.goto('/admin');
+  await signIn(page, 'owner@example.test');
+  await page.getByRole('button', { name: 'Campaign', exact: true }).click();
+  const publish = page.getByRole('button', { name: 'Publish campaign' });
+  await expect(publish).toBeDisabled();
+  await expect(page.getByText(/Complete and approve the campaign rules/)).toBeVisible();
+  await expect(page.getByText(/Brevo API key/)).toBeVisible();
+  const approve = page.getByRole('button', { name: 'Save & approve rules' });
+  await expect(approve).toBeDisabled();
+  const privacy = 'This is the final privacy notice approved for the test campaign.';
+  await page.getByLabel('Privacy notice (English)').fill(privacy);
+  await page.getByLabel('Privacy notice (Urdu)').fill('یہ اس آزمائشی مہم کے لیے حتمی رازداری کا نوٹس ہے۔');
+  await page.getByLabel('Prize draw rules (English)').fill('These are the finalized approved prize draw rules for the test campaign.');
+  await page.getByLabel('Prize draw rules (Urdu)').fill('یہ آزمائشی مہم کے لیے انعام کے حتمی منظور شدہ اصول ہیں۔');
+  await page.getByRole('checkbox', { name: /I have reviewed and finalized both languages/ }).check();
+  await approve.click();
+  await expect(page.getByText('Campaign rules approved and saved.')).toBeVisible();
+  await expect(publish).toBeDisabled();
+  backend.configureEmail();
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(publish).toBeEnabled();
+  const opens = page.getByLabel('Opens', { exact: true });
+  const previous = await opens.inputValue();
+  const earlier = new Date(Date.parse(previous + ':00Z') - 3600000).toISOString().slice(0,16);
+  await opens.fill(earlier);
+  await expect(publish).toBeDisabled();
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(publish).toBeEnabled();
+  page.on('dialog', dialog => void dialog.accept());
+  await publish.click();
+  await expect(page.getByRole('button', { name: 'Close submissions' })).toBeVisible();
+  expect(backend.actions).toContain('admin.reviewRules');
+  expect(backend.actions).toContain('admin.configure');
+  expect(backend.actions).toContain('admin.open');
+  await page.goto('/privacy');
+  await expect(page.getByText(privacy)).toBeVisible();
+  await expect(page.getByText(/Draft notice/)).toHaveCount(0);
+});

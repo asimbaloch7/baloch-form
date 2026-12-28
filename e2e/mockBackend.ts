@@ -1,6 +1,7 @@
 /** Browser boundary mocks are test-only. The actual SQL and authorization are tested independently. */
 import type { Page, Route } from '@playwright/test';
 import type { AdminOverview, ApiRequest, Campaign, ResponseRow } from '../supabase/functions/_shared/contracts';
+import { parseLegalDocuments, type LegalDocuments } from '../supabase/functions/_shared/legal';
 import { initialAnswers, researchAnswers } from '../supabase/functions/_shared/survey';
 
 const origin = 'https://student-voice-test.supabase.co';
@@ -24,12 +25,12 @@ function respond(route: Route, data: unknown, status = 200) {
 function authUser(id: string, email: string) {
   return { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, email_confirmed_at: new Date().toISOString(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
 }
-export async function mockBackend(page: Page, seeded = false) {
+export async function mockBackend(page: Page, seeded = false, draft = false) {
   const now = Date.now();
   let campaign: Campaign = {
-    id: 'test-campaign', title: 'Student Voice', status: 'active', reward: 1000,
+    id: 'test-campaign', title: 'Student Voice', status: draft ? 'draft' : 'active', reward: 1000,
     opensAt: new Date(now - 3600000).toISOString(), closesAt: new Date(now + 86400000).toISOString(),
-    drawAt: new Date(now + 2 * 86400000).toISOString(), termsVersion: 'test', count: seeded ? 2 : 0,
+    drawAt: new Date(now + 2 * 86400000).toISOString(), termsVersion: 'test', count: seeded ? 2 : 0, legal: null,
   };
   const responses: ResponseRow[] = seeded ? ['matric', 'university'].map((level, index) => ({
     id: `test-${index}`, category: null, createdAt: new Date(now).toISOString(), verifiedAt: new Date(now).toISOString(),
@@ -41,6 +42,8 @@ export async function mockBackend(page: Page, seeded = false) {
   let pending = false;
   let draw: AdminOverview['draw'] = null;
   let revoked = false;
+  let rulesReviewed = !draft;
+  let missingServices: string[] = draft ? ['BREVO_API_KEY'] : [];
   await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: "window.turnstile={render:(el,opts)=>{el.textContent='Security check complete';setTimeout(()=>opts.callback('test-turnstile-token'),0);return 'widget'},remove:()=>{}};" }));
   await page.route(origin + '/**', async (route) => {
@@ -83,12 +86,26 @@ export async function mockBackend(page: Page, seeded = false) {
         pending = false; campaign = { ...campaign, count: campaign.count + 1 };
         return respond(route, { message: 'Email verified' });
       case 'admin.session': return respond(route, { authorized: true });
-      case 'admin.overview': return respond(route, { campaign, responses, pendingCount: pending ? 1 : 0, todayCount: campaign.count, draw });
+      case 'admin.overview': return respond(route, { campaign, responses, rulesReviewed, missingServices, localOnly: true, pendingCount: pending ? 1 : 0, todayCount: campaign.count, draw });
       case 'admin.tag': {
         const item = responses.find((r) => r.id === payload.id);
         if (item) item.category = payload.category;
         return respond(route, { ok: true });
       }
+      case 'admin.reviewRules': {
+        const legal = parseLegalDocuments(payload.documents);
+        if (!legal || !payload.confirmed || campaign.status !== 'draft') return respond(route, { error: 'Complete all four final policy texts' }, 409);
+        rulesReviewed = true;
+        campaign = { ...campaign, legal: legal as LegalDocuments, termsVersion: 'test-final' };
+        return respond(route, { ok: true });
+      }
+      case 'admin.configure':
+        campaign = { ...campaign, ...payload.settings };
+        return respond(route, { ok: true });
+      case 'admin.open':
+        if (!rulesReviewed || missingServices.length) return respond(route, { error: 'Campaign not ready.' }, 409);
+        campaign = { ...campaign, status: Date.parse(campaign.opensAt) > Date.now() ? 'scheduled' : 'active' };
+        return respond(route, { ok: true });
       case 'admin.close': campaign = { ...campaign, status: 'closed' }; return respond(route, { ok: true });
       case 'admin.draw':
         if (campaign.status !== 'closed' || Date.now() < Date.parse(campaign.drawAt)) return respond(route, { error: 'The draw is not available yet' }, 409);
@@ -100,7 +117,9 @@ export async function mockBackend(page: Page, seeded = false) {
   });
   return {
     actions,
+    configureEmail: () => { missingServices = []; },
     revokeAdmin: () => { revoked = true; },
     advanceDraw: () => { campaign = { ...campaign, drawAt: new Date(Date.now() - 1000).toISOString() }; },
   };
 }
+

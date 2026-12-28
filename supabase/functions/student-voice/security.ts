@@ -15,7 +15,8 @@ export const database = () => createClient(requiredEnv('SUPABASE_URL'), required
 });
 export type Db = ReturnType<typeof database>;
 
-export async function requireAdmin(req: Request, db: Db): Promise<void> {
+export async function requireAdmin(req: Request, db: Db): Promise<string> {
+  let authorizedId = '';
   const auth = createClient(requiredEnv('SUPABASE_URL'), requiredEnv('SUPABASE_ANON_KEY'), {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -25,10 +26,20 @@ export async function requireAdmin(req: Request, db: Db): Promise<void> {
   }, async (userId) => {
     const { data, error } = await db.from('admins').select('user_id').eq('user_id', userId).maybeSingle();
     if (error) throw new Error('Admin authorization lookup failed.');
+    if (data) authorizedId = userId;
     return Boolean(data);
   });
   if (status === 401) throw new HttpError(401, 'Admin sign-in required.');
   if (status === 403) throw new HttpError(403, 'This account is not authorized.');
+  return authorizedId;
+}
+
+/** Report only the names of missing services, never secret values. */
+export function missingSubmissionServices(): string[] {
+  return ['BREVO_API_KEY', 'SENDER_EMAIL', 'TURNSTILE_SECRET_KEY'].filter((key) => !Deno.env.get(key)?.trim());
+}
+export function requireSubmissionServices(): void {
+  if (missingSubmissionServices().length) throw new HttpError(503, 'Email verification or bot protection is not configured. Contact the organizer.');
 }
 
 export async function verifyTurnstile(token: unknown): Promise<void> {
@@ -65,3 +76,4 @@ export async function sendVerification(email: string, token: string): Promise<vo
   });
   if (!response.ok) throw new HttpError(503, 'Verification email could not be sent. Please try again shortly.');
 }
+

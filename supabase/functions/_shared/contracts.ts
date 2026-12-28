@@ -1,3 +1,4 @@
+import type { LegalDocuments } from './legal.ts';
 import type { SurveyAnswers } from './survey.ts';
 
 export const problemCategories = ['Learning', 'Study organization', 'Academic information', 'Administration', 'Communication', 'Transport', 'Fees and financial access', 'Campus resources', 'Other'] as const;
@@ -13,6 +14,7 @@ export interface Campaign {
   reward: number;
   termsVersion: string;
   count: number;
+  legal: LegalDocuments | null;
 }
 export type ResearchAnswers = Omit<SurveyAnswers, 'email' | 'acceptedRules'>;
 export interface ResponseRow {
@@ -34,6 +36,9 @@ export interface DrawResult {
 export interface AdminOverview {
   campaign: Campaign;
   responses: ResponseRow[];
+  rulesReviewed: boolean;
+  missingServices: string[];
+  localOnly: boolean;
   pendingCount: number;
   todayCount: number;
   draw: DrawResult | null;
@@ -52,8 +57,10 @@ export type ApiRequest =
   | { action: 'admin.session' }
   | { action: 'admin.overview' }
   | { action: 'admin.configure'; settings: CampaignSettings }
+  | { action: 'admin.reviewRules'; documents: LegalDocuments; confirmed: true }
   | { action: 'admin.open' }
   | { action: 'admin.close' }
   | { action: 'admin.draw' }
   | { action: 'admin.award' }
   | { action: 'admin.tag'; id: string; category: string };
+

@@ -1,16 +1,17 @@
+import { parseLegalDocuments } from '../_shared/legal.ts';
 import { problemCategories } from '../_shared/contracts.ts';
 import { parseSurvey, normalizeEmail, researchAnswers, isEmail } from '../_shared/survey.ts';
-import { createToken, database, type Db, hashToken, HttpError, requireAdmin, requiredEnv, sendVerification, verifyTurnstile } from './security.ts';
+import { createToken, database, type Db, hashToken, HttpError, requireAdmin, requiredEnv, sendVerification, verifyTurnstile, requireSubmissionServices, missingSubmissionServices } from './security.ts';
 import { getCampaignRow, getPublicCampaign, getAdminOverview, effectiveStatus } from './campaign.ts';
 
-const adminActions = new Set(['admin.session', 'admin.overview', 'admin.configure', 'admin.open', 'admin.close', 'admin.draw', 'admin.award', 'admin.tag']);
+const adminActions = new Set(['admin.session', 'admin.overview', 'admin.configure', 'admin.reviewRules', 'admin.open', 'admin.close', 'admin.draw', 'admin.award', 'admin.tag']);
 const categories = new Set<string>([...problemCategories, '']);
 const safeDbMessages = new Set([
   'Survey is not accepting submissions', 'Rules changed; reload the survey',
   'Daily verification capacity reached; try again tomorrow', 'Invalid or expired verification link',
   'Verification expired or the campaign has closed', 'The draw is not available yet', 'A draw has already been recorded',
   'There are no eligible entries', 'Campaign not found', 'Invalid schedule',
-  'Finalize and review campaign rules before opening', 'The schedule has already expired', 'Invalid campaign state transition',
+  'Finalize and review campaign rules before opening', 'The schedule has already expired', 'Invalid campaign state transition', 'Only draft campaigns can change rules', 'Complete all four final policy texts',
 ]);
 
 function checkDatabase(error: { code?: string; message?: string } | null) {
@@ -56,21 +57,24 @@ Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
     // Bound incoming request size before parsing (the gateway also limits bodies).
-    if (Number(req.headers.get('content-length')) > 20000) throw new HttpError(413, 'Request is too large.');
+    if (Number(req.headers.get('content-length')) > 80000) throw new HttpError(413, 'Request is too large.');
     const raw = await req.text();
-    if (new TextEncoder().encode(raw).length > 20000) throw new HttpError(413, 'Request is too large.');
+    const requestBytes = new TextEncoder().encode(raw).length;
+    if (requestBytes > 80000) throw new HttpError(413, 'Request is too large.');
     let body: Record<string, unknown>;
     try {
       body = JSON.parse(raw);
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     } catch { throw new HttpError(400, 'Invalid request.'); }
     const action = body.action;
+    if (action !== 'admin.reviewRules' && requestBytes > 20000) throw new HttpError(413, 'Request is too large.');
     if (typeof action !== 'string') throw new HttpError(400, 'Invalid action.');
     const db = database();
 
+    let adminId = '';
     if (action.startsWith('admin.')) {
       if (!adminActions.has(action)) throw new HttpError(404, 'Unknown action.');
-      await requireAdmin(req, db);
+      adminId = await requireAdmin(req, db);
       if (action === 'admin.session') return json({ authorized: true });
     }
     const row = await getCampaignRow(db);
@@ -85,6 +89,7 @@ Deno.serve(async (req) => {
           throw new HttpError(409, 'Rules changed; reload the survey.');
         const parsed = parseSurvey(body.answers);
         if (!parsed || Object.keys(parsed.errors).length) throw new HttpError(400, 'Some survey answers are missing or invalid.');
+        requireSubmissionServices();
         await verifyTurnstile(body.turnstileToken);
         const token = createToken();
         const tokenHash = await hashToken(token);
@@ -103,6 +108,7 @@ Deno.serve(async (req) => {
         if (effectiveStatus(row) !== 'active') throw new HttpError(409, 'Survey is not accepting submissions.');
         if (typeof body.email !== 'string' || !isEmail(normalizeEmail(body.email)))
           throw new HttpError(400, 'Enter a valid email address.');
+        requireSubmissionServices();
         await verifyTurnstile(body.turnstileToken);
         const email = normalizeEmail(body.email);
         const token = createToken();
@@ -136,8 +142,17 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
+      case 'admin.reviewRules': {
+        const documents = parseLegalDocuments(body.documents);
+        if (body.confirmed !== true || !documents) throw new HttpError(400, 'Complete all four final policy texts and confirm review.');
+        const { error } = await db.rpc('review_campaign_rules', { p_campaign: row.id, p_user_id: adminId, p_documents: documents });
+        checkDatabase(error);
+        return json({ ok: true });
+      }
+
       case 'admin.open':
       case 'admin.close': {
+        if (action === 'admin.open' && missingSubmissionServices().length) throw new HttpError(409, 'Configure email verification and bot protection before publishing.');
         const { error } = await db.rpc('manage_campaign', { p_campaign: row.id, p_action: action.slice(6) });
         checkDatabase(error);
         return json({ ok: true });
@@ -174,3 +189,4 @@ Deno.serve(async (req) => {
     return json({ error: 'Something went wrong. Please try again.' }, 500);
   }
 });
+

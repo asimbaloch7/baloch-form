@@ -1,10 +1,12 @@
 import type { Campaign, CampaignStatus, AdminOverview, ResponseRow, DrawResult } from '../_shared/contracts.ts';
-import { HttpError, type Db } from './security.ts';
+import { parseLegalDocuments } from '../_shared/legal.ts';
+import { HttpError, missingSubmissionServices, requiredEnv, type Db } from './security.ts';
 
 interface CampaignRow {
   id: string; title: string; status: 'draft' | 'active' | 'closed' | 'completed';
   opens_at: string; closes_at: string; draw_at: string; closed_at: string | null;
-  reward: number; terms_version: string;
+  reward: number; terms_version: string; rules_reviewed: boolean;
+  legal_documents: unknown; rules_reviewed_at: string | null; rules_reviewed_by: string | null;
 }
 export async function getCampaignRow(db: Db): Promise<CampaignRow> {
   const { data, error } = await db.from('campaigns').select('*')
@@ -25,6 +27,7 @@ export async function getPublicCampaign(db: Db, row: CampaignRow): Promise<Campa
     id: row.id, title: row.title, status: effectiveStatus(row), opensAt: row.opens_at,
     closesAt: row.closed_at ?? row.closes_at, drawAt: row.draw_at, reward: row.reward,
     termsVersion: row.terms_version, count: count ?? 0,
+    legal: row.rules_reviewed ? parseLegalDocuments(row.legal_documents) : null,
   };
 }
 function pakistanMidnight(): string {
@@ -63,5 +66,10 @@ export async function getAdminOverview(db: Db, row: CampaignRow): Promise<AdminO
     draw = { id: d.id, entryId: d.entry_id, email: contact.data?.email ?? 'Contact removed',
       eligibleCount: d.eligible_count, drawnAt: d.drawn_at, awardedAt: d.awarded_at, snapshotHash: d.snapshot_hash };
   }
-  return { campaign, responses, pendingCount: pending.count ?? 0, todayCount: today.count ?? 0, draw };
+  return { campaign, responses,
+    rulesReviewed: Boolean(row.rules_reviewed && campaign.legal && row.rules_reviewed_at && row.rules_reviewed_by),
+    missingServices: missingSubmissionServices(),
+    localOnly: ['localhost', '127.0.0.1', '[::1]'].includes(new URL(requiredEnv('PUBLIC_SITE_URL')).hostname),
+    pendingCount: pending.count ?? 0, todayCount: today.count ?? 0, draw };
 }
+

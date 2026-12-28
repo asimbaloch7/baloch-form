@@ -21,6 +21,7 @@ export function HomePage() {
           <Link to="/statistics" className="secondary-link">{t('View participation', 'شرکت دیکھیں')}<ArrowRight size={16}/></Link>
         </div>
         {error && <Alert>{error}</Alert>}
+        {campaign?.status === 'scheduled' && <p className="field-hint">{t('Survey opens', 'سروے کا آغاز')}: {formatDate(campaign.opensAt)} PKT</p>}
         <div className="mini-notes"><span><ShieldCheck size={17}/>{t('Private responses', 'خفیہ جوابات')}</span><span><Clock3 size={17}/>{t('About 5 minutes', 'تقریباً 5 منٹ')}</span></div>
       </div>
       <div className="hero-panel">
@@ -47,3 +48,4 @@ export function HomePage() {
     </section>
   </div>;
 }
+

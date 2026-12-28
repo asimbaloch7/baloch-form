@@ -11,7 +11,7 @@ Install the Supabase CLI using its supported installation procedure, then from t
 ```bash
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
-supabase db push
+supabase db push --remote
 ```
 
 The migration creates the campaign in **draft**. It creates private RLS-enabled tables, transactional verification and prize entry, and a secure one-time draw. It is intended for a fresh database; do not run it on an unrelated existing project.
@@ -31,7 +31,7 @@ ADMIN_USER_ID=
 
 **Never commit this file or put the service-role key in a VITE variable.** The repository is suitable for public source control because credentials remain private. If your Auth account already exists, verify that it belongs to you and is email-confirmed in Supabase Authentication, then enter its exact UUID as ADMIN_USER_ID. Otherwise leave ADMIN_USER_ID empty and the script will create your account.
 
-In the project root after applying both migrations:
+In the project root after applying all migrations:
 
 ```bash
 npm ci
@@ -69,7 +69,7 @@ supabase secrets set CAMPAIGN_SLUG=student-voice
 Supabase automatically supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` to hosted Edge Functions. Do not expose the last key. For a controlled local integration, optionally set `ALLOWED_ORIGINS=http://localhost:5173` and `TURNSTILE_EXTRA_HOSTS=localhost` on a **test project**; remove these when launching.
 
 ```bash
-supabase functions deploy student-voice --no-verify-jwt
+supabase functions deploy student-voice --no-verify-jwt --use-api
 ```
 
 This function accepts public requests, so gateway JWT verification is disabled intentionally. Admin actions authenticate their access token with Supabase Auth and check the server-side allowlist; never remove those checks.
@@ -103,17 +103,11 @@ A subsequent Git push can trigger a Pages deployment. Database migrations and fu
 ## 6. Finalize campaign before going live
 
 1. Review the privacy notice and prize promotion rules with applicable local requirements, especially participation by minors. Finalize the age/guardian-consent process, email sharing policy, prize claim deadline, eligibility and any redraw procedure. A checkbox is only a self-attestation, not verified guardian consent. Revise the UI and operational process as required.
-2. Update `src/pages/LegalPage.tsx` to the finalized bilingual text and remove the draft notice. Include the organizer's actual contact details and data-retention policy. Publish this before opening.
-3. Set a specific seven-day schedule in the admin campaign tab. Review the Pakistan-time dates and one-winner prize amount.
-4. Update the terms version and mark it reviewed (only after the previous steps):
+2. Sign in as the owner and open **Campaign**. In **Review campaign rules**, complete all four bilingual policy texts (replace every bracketed draft prompt), confirm review, then **Save & approve rules**. The public legal pages render the saved version. The application does not automatically enforce a prize claim deadline or delete contacts; organize these processes yourself.
+3. Set the campaign dates in Pakistan time and **Save schedule** if changed. The publish checklist shows unsaved dates, missing review, expired closing time and missing email/bot protection secrets. Do not publish a live campaign while the public URL points to localhost.
+4. Once ready, **Publish campaign**. The backend permits submissions only from scheduled opening until closing. Manual closure stops both new submissions and unfinished verification; there is no grace period. Rules and their recorded version are locked after publishing.
 
-```sql
-update public.campaigns
-set terms_version = 'v1-final', rules_reviewed = true
-where slug = 'student-voice' and status = 'draft';
-```
-
-5. As admin, publish the saved campaign. The backend permits submissions only from the scheduled opening until closing. Manual closure stops both new submissions and unfinished verification; there is no grace period.
+For an existing installation, pull the updated code and run `supabase db push --remote` then `supabase functions deploy student-voice --no-verify-jwt --use-api` before using the review workflow. The new migration is additive and does not delete responses, campaigns or admin accounts. Do not manually mark rules reviewed.
 
 ## 7. Live smoke-test checklist (test project, not real students)
 
@@ -167,3 +161,4 @@ Review backups, provider logs and data deletion requirements too. Supabase free 
 ## 9. Infrastructure and limitations
 
 The target stack is designed for zero infrastructure subscription cost within provider free tiers. Recheck published limits and account eligibility before launch. The first practical constraint is verification email availability, not the frontend. One email per campaign means shared guardian emails require a deliberate eligibility/consent policy before launch. V1 supports configuring one campaign slug; additional campaigns require a controlled database record and configuration update (no campaign-builder UI yet).
+
