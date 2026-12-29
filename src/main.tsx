@@ -5,8 +5,6 @@ import { LanguageProvider } from './components/Language';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
 import { StatisticsPage } from './pages/StatisticsPage';
-import { VerifyPage } from './pages/VerifyPage';
-import { ResendPage } from './pages/ResendPage';
 import { LegalPage } from './pages/LegalPage';
 import './styles.css';
 
@@ -19,8 +17,6 @@ createRoot(document.getElementById('root')!).render(
       <Route index element={<HomePage/>}/>
       <Route path="survey" element={<SurveyPage/>}/>
       <Route path="statistics" element={<StatisticsPage/>}/>
-      <Route path="verify" element={<VerifyPage/>}/>
-      <Route path="resend" element={<ResendPage/>}/>
       <Route path="privacy" element={<LegalPage kind="privacy"/>}/>
       <Route path="rules" element={<LegalPage kind="rules"/>}/>
       <Route path="admin/*" element={<AdminPage/>}/>

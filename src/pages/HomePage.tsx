@@ -8,7 +8,7 @@ import { Alert } from '../components/Status';
 export function HomePage() {
   const { t } = useLanguage();
   const { campaign, error } = useCampaign();
-  const active = campaign?.status === 'active';
+  const active = campaign?.status === 'active' && campaign.submissionMode === 'direct';
   return <div className="container home-page">
     <section className="hero">
       <div className="hero-copy">
@@ -30,9 +30,9 @@ export function HomePage() {
           <span className="gift-circle"><Gift size={38} strokeWidth={1.6}/></span>
           <span className="panel-label">{t('One lucky participant wins', 'ایک خوش نصیب شریک کو انعام')}</span>
           <strong className="prize">{campaign ? pkr(campaign.reward) : '—'}</strong>
-          <p>{t('Every eligible, verified submission automatically enters the draw.', 'ہر اہل اور تصدیق شدہ جواب خود بخود قرعہ اندازی میں شامل ہوگا۔')}</p>
+          <p>{t('Every eligible submission automatically enters the draw.', 'ہر اہل جواب خود بخود قرعہ اندازی میں شامل ہوگا۔')}</p>
         </div>
-        <div className="panel-counter"><UsersRound size={25}/><div><strong>{campaign?.count.toLocaleString() ?? '—'}</strong><span>{t('Verified student responses', 'تصدیق شدہ طلبہ کے جوابات')}</span></div><Link to="/statistics" aria-label="View participation"><ArrowRight size={20}/></Link></div>
+        <div className="panel-counter"><UsersRound size={25}/><div><strong>{campaign?.count.toLocaleString() ?? '—'}</strong><span>{t('Student responses', 'طلبہ کے جوابات')}</span></div><Link to="/statistics" aria-label="View participation"><ArrowRight size={20}/></Link></div>
         {campaign && <div className="panel-date">{t('Closes', 'اختتام')}: {formatDate(campaign.closesAt)} PKT</div>}
       </div>
     </section>
@@ -42,7 +42,7 @@ export function HomePage() {
         {[
           { Icon: MessageCircle, title: t('Share your experience', 'اپنا تجربہ بتائیں'), description: t('Describe a real problem you have faced, rather than choosing from a list of ideas.', 'اپنی زندگی کے حقیقی مسئلے کے بارے میں بتائیں۔') },
           { Icon: Lightbulb, title: t('Help us find the gap', 'مسئلے کا حل تلاش کرنے میں مدد'), description: t('Explain what you already try and what still does not work.', 'موجودہ حل اور ان کی خامیوں کے بارے میں بتائیں۔') },
-          { Icon: Gift, title: t('Enter the draw', 'قرعہ اندازی میں شامل ہوں'), description: t('Verify your email and automatically enter after a valid submission.', 'ای میل کی تصدیق کریں اور اہل جواب کے ساتھ شامل ہوں۔') },
+          { Icon: Gift, title: t('Enter the draw', 'قرعہ اندازی میں شامل ہوں'), description: t('Submit a valid response with your email to enter automatically.', 'اپنی ای میل کے ساتھ اہل جواب جمع کریں اور خودکار طور پر شامل ہوں۔') },
         ].map(({ Icon, title, description }) => <article className="how-card" key={title}><span className="how-icon"><Icon size={23}/></span><h3>{title}</h3><p>{description}</p></article>)}
       </div>
     </section>

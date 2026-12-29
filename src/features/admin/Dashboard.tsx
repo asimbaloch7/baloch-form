@@ -9,9 +9,9 @@ import { CampaignSettings } from './CampaignSettings';
 
 
 function downloadCsv(rows: ResponseRow[]) {
-  const fields = ['id', 'verified_at', 'level', 'institution', 'district', 'age_group', 'no_problem', 'problem', 'frequency', 'severity', 'impacts', 'time_loss', 'workarounds', 'existing_tool', 'resolution', 'gap', 'desired_outcome', 'interested', 'category'];
-  const records = rows.map(({ id, verifiedAt, answers: a, category }) =>
-    [id, verifiedAt, a.level, a.institution, a.district, a.ageGroup, a.noProblem, a.problem, a.frequency, a.severity || '', a.impacts.join('; '), a.timeLoss, a.workarounds.join('; '), a.existingTool, a.resolution, a.gap, a.desiredOutcome, a.interestedInTesting, category]);
+  const fields = ['id', 'accepted_at', 'level', 'institution', 'district', 'age_group', 'no_problem', 'problem', 'frequency', 'severity', 'impacts', 'time_loss', 'workarounds', 'existing_tool', 'resolution', 'gap', 'desired_outcome', 'interested', 'category'];
+  const records = rows.map(({ id, acceptedAt, answers: a, category }) =>
+    [id, acceptedAt, a.level, a.institution, a.district, a.ageGroup, a.noProblem, a.problem, a.frequency, a.severity || '', a.impacts.join('; '), a.timeLoss, a.workarounds.join('; '), a.existingTool, a.resolution, a.gap, a.desiredOutcome, a.interestedInTesting, category]);
   const csv = [fields, ...records].map((row) => row.map(csvCell).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a'); link.href = url; link.download = 'student-voice-research.csv'; link.click();
@@ -40,9 +40,9 @@ function DrawPanel({ overview, busy, act }: { overview: AdminOverview; busy: boo
       <details><summary>Draw audit</summary><p className="mono">Entry: {draw.entryId}<br/>Snapshot: {draw.snapshotHash}</p></details>
       {draw.awardedAt ? <span className="status-tag completed">Award recorded</span> :
         <button className="button outline" disabled={busy} onClick={() => { if (window.confirm('Record that the prize has been paid?')) act({ action: 'admin.award' }); }}>Mark prize awarded</button>}
-      <p className="field-hint">Contact the selected winner manually using the verified email. Do not publish personal information.</p>
+      <p className="field-hint">Contact the selected winner manually using the submitted email. Email ownership was not verified for direct entries; confirm the claim before paying. Do not publish personal information.</p>
     </div> : <>
-      <p>{campaign.count} verified responses eligible, subject to the published rules.</p>
+      <p>{campaign.count} eligible responses, subject to the published rules.</p>
       <p className="muted">Draw scheduled: {formatDate(campaign.drawAt)} PKT. The server permits a single draw after closure and the scheduled time.</p>
       <button className="button primary" disabled={!canDraw || busy} onClick={() => { if (window.confirm('Run the one-time random draw? This decision cannot be undone.')) act({ action: 'admin.draw' }); }}><Gift size={18}/>Run lucky draw</button>
     </>}
@@ -64,7 +64,7 @@ function ResponseList({ rows, act, busy }: { rows: ResponseRow[]; act: (payload:
   const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
   const currentPage = Math.min(page, pageCount);
   return <section className="admin-card">
-    <div className="card-heading"><div><h2>Verified responses</h2><p>Read, classify and export research answers. Email addresses are excluded.</p></div><button className="button outline" onClick={() => downloadCsv(filtered)}><Download size={17}/>Export CSV</button></div>
+    <div className="card-heading"><div><h2>Student responses</h2><p>Read, classify and export research answers. Email addresses are excluded.</p></div><button className="button outline" onClick={() => downloadCsv(filtered)}><Download size={17}/>Export CSV</button></div>
     <div className="filters">
       <input className="text-input" aria-label="Search responses" placeholder="Search problems, districts…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}/>
       <select aria-label="Education level" value={level} onChange={(e) => { setLevel(e.target.value); setPage(1); }}><option value="">All levels</option>{levels.map((v) => <option key={v} value={v}>{labels[v].en}</option>)}</select>
@@ -81,7 +81,7 @@ function ResponseList({ rows, act, busy }: { rows: ResponseRow[]; act: (payload:
         </button>
         {open === r.id && <div className="response-details">
           <dl>
-            <div><dt>Verified</dt><dd>{r.verifiedAt ? formatDate(r.verifiedAt) : '—'}</dd></div>
+            <div><dt>Submitted</dt><dd>{r.acceptedAt ? formatDate(r.acceptedAt) : '—'}</dd></div>
             <div><dt>Institution</dt><dd>{labels[r.answers.institution]?.en}</dd></div>
             <div><dt>Frequency</dt><dd>{labels[r.answers.frequency]?.en ?? '—'}</dd></div>
             <div><dt>Impact</dt><dd>{r.answers.impacts.map((v) => labels[v]?.en).join(', ') || '—'}</dd></div>
@@ -95,7 +95,7 @@ function ResponseList({ rows, act, busy }: { rows: ResponseRow[]; act: (payload:
           <label className="input-label">Research category<select disabled={busy} value={r.category ?? ''} onChange={(e) => act({ action: 'admin.tag', id: r.id, category: e.target.value })}><option value="">Unclassified</option>{categoryOptions.map((v) => <option key={v}>{v}</option>)}</select></label>
         </div>}
       </article>)}
-      {filtered.length === 0 && <p className="empty-state">No matching verified responses.</p>}
+      {filtered.length === 0 && <p className="empty-state">No matching responses.</p>}
     </div>
     <div className="pagination"><button className="button outline" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><span>Page {currentPage} of {pageCount}</span><button className="button outline" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div>
   </section>;
@@ -131,7 +131,7 @@ export function Dashboard({ onAccessDenied }: { onAccessDenied: () => void }) {
   }
   if (!overview) return error ? <Alert>{error}</Alert> : <Loading/>;
   const { campaign } = overview;
-  const verified = overview.responses;
+  const accepted = overview.responses;
   const act = (payload: ApiRequest) => { void perform(payload); };
   return <>
     <div className="admin-toolbar"><div className="tabs">
@@ -141,16 +141,17 @@ export function Dashboard({ onAccessDenied }: { onAccessDenied: () => void }) {
     {!error && success && <p className="admin-success" role="status">{success}</p>}
     {tab === 'overview' && <>
       <div className="metrics-grid">
-        <Metric label="Total received" value={campaign.count + overview.pendingCount} Icon={Inbox}/>
-        <Metric label="Verified responses" value={campaign.count} Icon={UsersRound}/>
-        <Metric label="Verified today" value={overview.todayCount} Icon={CircleCheck}/>
-        <Metric label="Pending verification" value={overview.pendingCount} Icon={Clock3}/>
+        <Metric label="Reported a problem" value={accepted.filter((r) => !r.answers.noProblem).length} Icon={Inbox}/>
+        <Metric label="Student responses" value={campaign.count} Icon={UsersRound}/>
+        <Metric label="Submitted today" value={overview.todayCount} Icon={CircleCheck}/>
+        <Metric label="No significant problem" value={accepted.filter((r) => r.answers.noProblem).length} Icon={Clock3}/>
       </div>
+      {overview.pendingCount > 0 && <p className="muted">{overview.pendingCount} incomplete responses from the retired verification workflow are excluded.</p>}
       <div className="admin-two"><ChartPanel title="Education levels" data={levelData}/><ChartPanel title="Classified problem categories" data={categoryData}/></div>
-      <div className="admin-two"><ChartPanel title="Problem frequency" data={frequencies.map((v) => ({ label: labels[v].en, value: verified.filter((r) => r.answers.frequency === v).length }))}/><ChartPanel title="Reported problems" data={[{ label: 'Experienced a problem', value: verified.filter((r) => !r.answers.noProblem).length }, { label: 'No significant problem', value: verified.filter((r) => r.answers.noProblem).length }]}/></div>
-      <div className="admin-two"><ChartPanel title="Reported severity" data={[1,2,3,4,5].map((n) => ({ label: `${n} / 5`, value: verified.filter((r) => r.answers.severity === n).length }))}/><ChartPanel title="Existing solution effectiveness" data={['fully','partly','not_at_all'].map((v) => ({ label: labels[v].en, value: verified.filter((r) => r.answers.resolution === v).length }))}/></div>
+      <div className="admin-two"><ChartPanel title="Problem frequency" data={frequencies.map((v) => ({ label: labels[v].en, value: accepted.filter((r) => r.answers.frequency === v).length }))}/><ChartPanel title="Reported problems" data={[{ label: 'Experienced a problem', value: accepted.filter((r) => !r.answers.noProblem).length }, { label: 'No significant problem', value: accepted.filter((r) => r.answers.noProblem).length }]}/></div>
+      <div className="admin-two"><ChartPanel title="Reported severity" data={[1,2,3,4,5].map((n) => ({ label: `${n} / 5`, value: accepted.filter((r) => r.answers.severity === n).length }))}/><ChartPanel title="Existing solution effectiveness" data={['fully','partly','not_at_all'].map((v) => ({ label: labels[v].en, value: accepted.filter((r) => r.answers.resolution === v).length }))}/></div>
     </>}
-    {tab === 'responses' && <ResponseList rows={verified} act={act} busy={busy}/>}
+    {tab === 'responses' && <ResponseList rows={accepted} act={act} busy={busy}/>}
     {tab === 'campaign' && <><CampaignSettings key={campaign.id} overview={overview} busy={busy} act={act}/><DrawPanel overview={overview} busy={busy} act={act}/></>}
   </>;
 }

@@ -36,10 +36,10 @@ export async function requireAdmin(req: Request, db: Db): Promise<string> {
 
 /** Report only the names of missing services, never secret values. */
 export function missingSubmissionServices(): string[] {
-  return ['BREVO_API_KEY', 'SENDER_EMAIL', 'TURNSTILE_SECRET_KEY'].filter((key) => !Deno.env.get(key)?.trim());
+  return ['TURNSTILE_SECRET_KEY'].filter((key) => !Deno.env.get(key)?.trim());
 }
 export function requireSubmissionServices(): void {
-  if (missingSubmissionServices().length) throw new HttpError(503, 'Email verification or bot protection is not configured. Contact the organizer.');
+  if (missingSubmissionServices().length) throw new HttpError(503, 'Bot protection is not configured. Contact the organizer.');
 }
 
 export async function verifyTurnstile(token: unknown): Promise<void> {
@@ -53,27 +53,3 @@ export async function verifyTurnstile(token: unknown): Promise<void> {
   if (!res.ok || !data.success || data.action !== 'student-survey' || !allowedHosts.includes(data.hostname))
     throw new HttpError(400, 'Security check expired or failed. Please try again.');
 }
-export function createToken(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-export async function hashToken(token: string): Promise<string> {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-export async function sendVerification(email: string, token: string): Promise<void> {
-  const url = new URL('/verify', requiredEnv('PUBLIC_SITE_URL'));
-  url.searchParams.set('token', token);
-  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': requiredEnv('BREVO_API_KEY'), 'Content-Type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({
-      sender: { name: 'Student Voice by Baloch Coder', email: requiredEnv('SENDER_EMAIL') },
-      to: [{ email }],
-      subject: 'Confirm your Student Voice survey',
-      textContent: `You submitted a Student Voice survey. Confirm your email and enter the prize draw: ${url.href}\nThe link expires in an hour or when the survey closes, whichever comes first. If you did not submit a survey, ignore this message. No payment is required.`,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw new HttpError(503, 'Verification email could not be sent. Please try again shortly.');
-}
-

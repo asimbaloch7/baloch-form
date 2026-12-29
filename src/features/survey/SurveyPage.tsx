@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, MailCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleCheck, ShieldCheck } from 'lucide-react';
 import { initialAnswers, validateStep, type SurveyAnswers, type Errors } from '../../../supabase/functions/_shared/survey';
 import { useCampaign } from '../../lib/useCampaign';
 import { useLanguage } from '../../components/Language';
@@ -44,7 +44,7 @@ export function SurveyPage() {
       return;
     }
     if (step < 5) { goTo(step === 2 && a.noProblem ? 5 : step + 1); return; }
-    if (!campaign || campaign.status !== 'active') { setError('The campaign is closed.'); return; }
+    if (!campaign || campaign.status !== 'active' || campaign.submissionMode !== 'direct') { setError('The campaign is closed.'); return; }
     if (!token) { setError('Complete the security check before submitting.'); return; }
     setBusy(true); setError('');
     try {
@@ -58,13 +58,12 @@ export function SurveyPage() {
       setToken(''); setWidgetKey((key) => key + 1);
     } finally { setBusy(false); }
   }
-  if (sent) return <div className="container narrow page-space"><section className="form-card centered"><MailCheck className="success-icon" size={52}/>
-    <h1>{t('Check your inbox', 'اپنا ان باکس چیک کریں')}</h1>
-    <p>{t('If your entry is eligible, we will send a verification link. Check spam as well. Complete verification before the survey closes to enter the draw.', 'اگر آپ کا اندراج اہل ہے تو تصدیقی لنک بھیجا جائے گا۔ اسپام بھی چیک کریں اور سروے بند ہونے سے پہلے تصدیق کریں۔')}</p>
-    <Link className="button outline" to="/resend">{t('Request a new verification link', 'نیا تصدیقی لنک حاصل کریں')}</Link>
+  if (sent) return <div className="container narrow page-space"><section className="form-card centered"><CircleCheck className="success-icon" size={52}/>
+    <h1>{t('Thank you for participating!', 'شرکت کرنے کا شکریہ!')}</h1>
+    <p>{t('Your submission is complete. If this is your first eligible response using this email, it is recorded and automatically entered in the draw. No email confirmation is needed.', 'آپ کا جواب جمع ہو گیا ہے۔ اگر اس ای میل سے یہ پہلا اہل جواب ہے تو اسے ریکارڈ کرکے خود بخود قرعہ اندازی میں شامل کیا گیا ہے۔ ای میل کی تصدیق ضروری نہیں۔')}</p>
     <Link className="secondary-link" to="/statistics">{t('View participation', 'شرکت دیکھیں')}<ArrowRight size={17}/></Link>
   </section></div>;
-  if (loadError || !campaign || campaign.status !== 'active') return <div className="container narrow page-space">
+  if (loadError || !campaign || campaign.status !== 'active' || campaign.submissionMode !== 'direct') return <div className="container narrow page-space">
     {loadError ? <Alert>{loadError}</Alert> : !campaign ? <Loading/> : <section className="form-card"><h1>{t('Survey is not accepting responses', 'سروے جوابات قبول نہیں کر رہا')}</h1><Link className="button outline" to="/">{t('Back home', 'ہوم پر واپس')}</Link></section>}
   </div>;
   const props = { a, update, errors, reward: campaign.reward };

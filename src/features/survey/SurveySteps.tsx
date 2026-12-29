@@ -96,8 +96,8 @@ export function FinalStep({ a, update, errors, reward }: Props) {
     </Field>}
     <label className="checkbox-line neutral"><input type="checkbox" checked={a.interestedInTesting} onChange={(e) => update('interestedInTesting', e.target.checked)}/>
       {t('I would be interested in testing a future solution (optional research question).', 'میں مستقبل کے حل کو آزمانے میں دلچسپی رکھتا ہوں (اختیاری سوال)۔')}</label>
-    <div className="reward-callout"><Gift size={30}/><div><strong>{t('Automatically enter the draw', 'قرعہ اندازی میں خودکار شرکت')}</strong><p>{t('One eligible verified entry wins', 'ایک اہل تصدیق شدہ شریک جیتے گا')} Rs. {reward.toLocaleString()}.</p></div></div>
-    <Field title={a.ageGroup === 'under18' ? t('Guardian email address', 'سرپرست کی ای میل') : t('Your email address', 'آپ کی ای میل')} hint={t('Required for verification and winner contact. It will not be displayed publicly.', 'تصدیق اور فاتح سے رابطے کے لیے ضروری ہے۔ عوامی طور پر ظاہر نہیں ہوگی۔')} error={errors.email}>
+    <div className="reward-callout"><Gift size={30}/><div><strong>{t('Automatically enter the draw', 'قرعہ اندازی میں خودکار شرکت')}</strong><p>{t('One eligible entry wins', 'ایک اہل شریک جیتے گا')} Rs. {reward.toLocaleString()}.</p></div></div>
+    <Field title={a.ageGroup === 'under18' ? t('Guardian email address', 'سرپرست کی ای میل') : t('Your email address', 'آپ کی ای میل')} hint={t('Use a real email so we can contact you if you win. One response per email. No confirmation email is sent.', 'درست ای میل دیں تاکہ جیتنے کی صورت میں آپ سے رابطہ ہو سکے۔ فی ای میل ایک جواب۔ تصدیقی ای میل نہیں بھیجی جائے گی۔')} error={errors.email}>
       <input className="text-input" type="email" autoComplete="email" aria-label="Email address" value={a.email} maxLength={254} onChange={(e) => update('email', e.target.value)} placeholder="you@example.com" dir="ltr"/>
     </Field>
     <Field title={t('Consent', 'رضامندی')} error={errors.acceptedRules}>

@@ -8,6 +8,7 @@ export interface Campaign {
   id: string;
   title: string;
   status: CampaignStatus;
+  submissionMode: 'direct' | 'email_verified';
   opensAt: string;
   closesAt: string;
   drawAt: string;
@@ -21,7 +22,7 @@ export interface ResponseRow {
   id: string;
   answers: ResearchAnswers;
   createdAt: string;
-  verifiedAt: string | null;
+  acceptedAt: string;
   category: string | null;
 }
 export interface DrawResult {
@@ -52,8 +53,6 @@ export interface CampaignSettings {
 export type ApiRequest =
   | { action: 'campaign' }
   | { action: 'submit'; answers: SurveyAnswers; turnstileToken: string; termsVersion: string }
-  | { action: 'verify'; token: string }
-  | { action: 'resend'; email: string; turnstileToken: string }
   | { action: 'admin.session' }
   | { action: 'admin.overview' }
   | { action: 'admin.configure'; settings: CampaignSettings }

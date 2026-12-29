@@ -5,7 +5,6 @@ import { parseLegalDocuments, type LegalDocuments } from '../supabase/functions/
 import { initialAnswers, researchAnswers } from '../supabase/functions/_shared/survey';
 
 const origin = 'https://student-voice-test.supabase.co';
-export const verificationToken = 'a'.repeat(64);
 const ownerId = '00000000-0000-4000-8000-000000000001';
 const ordinaryId = '00000000-0000-4000-8000-000000000002';
 const makeToken = (id: string) =>
@@ -28,22 +27,22 @@ function authUser(id: string, email: string) {
 export async function mockBackend(page: Page, seeded = false, draft = false) {
   const now = Date.now();
   let campaign: Campaign = {
-    id: 'test-campaign', title: 'Student Voice', status: draft ? 'draft' : 'active', reward: 1000,
+    id: 'test-campaign', title: 'Student Voice', status: draft ? 'draft' : 'active', submissionMode: 'direct', reward: 1000,
     opensAt: new Date(now - 3600000).toISOString(), closesAt: new Date(now + 86400000).toISOString(),
     drawAt: new Date(now + 2 * 86400000).toISOString(), termsVersion: 'test', count: seeded ? 2 : 0, legal: null,
   };
   const responses: ResponseRow[] = seeded ? ['matric', 'university'].map((level, index) => ({
-    id: `test-${index}`, category: null, createdAt: new Date(now).toISOString(), verifiedAt: new Date(now).toISOString(),
+    id: `test-${index}`, category: null, createdAt: new Date(now).toISOString(), acceptedAt: new Date(now).toISOString(),
     answers: researchAnswers({ ...initialAnswers, level: level as 'matric' | 'university', institution: 'government',
       ageGroup: '18plus', problem: 'Announcements are difficult to find in different places.', frequency: 'daily', severity: 4,
       impacts: ['time'], timeLoss: '15to30', workarounds: ['manual'], resolution: 'partly', gap: 'Information is scattered.' }),
   })) : [];
   const actions: string[] = [];
-  let pending = false;
+  const submittedEmails = new Set<string>();
   let draw: AdminOverview['draw'] = null;
   let revoked = false;
   let rulesReviewed = !draft;
-  let missingServices: string[] = draft ? ['BREVO_API_KEY'] : [];
+  let missingServices: string[] = draft ? ['TURNSTILE_SECRET_KEY'] : [];
   await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: "window.turnstile={render:(el,opts)=>{el.textContent='Security check complete';setTimeout(()=>opts.callback('test-turnstile-token'),0);return 'widget'},remove:()=>{}};" }));
   await page.route(origin + '/**', async (route) => {
@@ -78,15 +77,16 @@ export async function mockBackend(page: Page, seeded = false, draft = false) {
       case 'submit':
         if (payload.turnstileToken !== 'test-turnstile-token') return respond(route, { error: 'Security check required' }, 400);
         if (campaign.status !== 'active') return respond(route, { error: 'Survey is closed' }, 409);
-        pending = true; return respond(route, { message: 'Check your inbox' });
-      case 'resend': return payload.turnstileToken === 'test-turnstile-token'
-        ? respond(route, { message: 'If eligible, check your inbox' }) : respond(route, { error: 'Security check required' }, 400);
-      case 'verify':
-        if (payload.token !== verificationToken || !pending) return respond(route, { error: 'Invalid or expired verification link' }, 409);
-        pending = false; campaign = { ...campaign, count: campaign.count + 1 };
-        return respond(route, { message: 'Email verified' });
+        if (!submittedEmails.has(payload.answers.email.trim().toLowerCase())) {
+          submittedEmails.add(payload.answers.email.trim().toLowerCase());
+          campaign = { ...campaign, count: campaign.count + 1 };
+          responses.push({ id: 'response-' + campaign.count, category: null,
+            createdAt: new Date().toISOString(), acceptedAt: new Date().toISOString(),
+            answers: researchAnswers(payload.answers) });
+        }
+        return respond(route, { ok: true });
       case 'admin.session': return respond(route, { authorized: true });
-      case 'admin.overview': return respond(route, { campaign, responses, rulesReviewed, missingServices, localOnly: true, pendingCount: pending ? 1 : 0, todayCount: campaign.count, draw });
+      case 'admin.overview': return respond(route, { campaign, responses, rulesReviewed, missingServices, localOnly: true, pendingCount: 0, todayCount: campaign.count, draw });
       case 'admin.tag': {
         const item = responses.find((r) => r.id === payload.id);
         if (item) item.category = payload.category;
@@ -117,7 +117,7 @@ export async function mockBackend(page: Page, seeded = false, draft = false) {
   });
   return {
     actions,
-    configureEmail: () => { missingServices = []; },
+    configureProtection: () => { missingServices = []; },
     revokeAdmin: () => { revoked = true; },
     advanceDraw: () => { campaign = { ...campaign, drawAt: new Date(Date.now() - 1000).toISOString() }; },
   };

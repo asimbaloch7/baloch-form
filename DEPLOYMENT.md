@@ -14,11 +14,11 @@ supabase link --project-ref YOUR_PROJECT_REF
 supabase db push --remote
 ```
 
-The migration creates the campaign in **draft**. It creates private RLS-enabled tables, transactional verification and prize entry, and a secure one-time draw. It is intended for a fresh database; do not run it on an unrelated existing project.
+The migration creates the campaign in **draft**. It creates private RLS-enabled tables, transactional direct submission and prize entry, and a secure one-time draw. It is intended for a fresh database; do not run it on an unrelated existing project.
 
 ## 2. Make yourself the owner administrator
 
-Disable public user signups in Supabase Authentication settings. Students use the survey's independent email-confirmation flow, not Supabase Auth accounts.
+Disable public user signups in Supabase Authentication settings. Students submit directly without accounts or confirmation emails.
 
 On your own trusted laptop, copy `.env.admin.example` to `.env.admin.local` and fill:
 
@@ -50,18 +50,15 @@ select public.grant_initial_admin('YOUR_CONFIRMED_AUTH_USER_UUID');
 
 Do not use another person's account, a public registration flow, or a hardcoded default password. There is no default admin login in the public code.
 
-## 3. Configure free email delivery and bot protection
+## 3. Configure free bot protection
 
-- Create a Brevo free account, verify the sender email/domain, complete the provider's transactional sending approval (if required), and create an API key. Set up SPF/DKIM according to the provider and your existing domain DNS. Do not overwrite the existing email configuration for balochcoder.com.
 - Create a Cloudflare Turnstile widget for `form.balochcoder.com`. Obtain its site key (public) and secret key (server only). For local live integration, use a separate authorized test hostname/widget or Cloudflare's test keys with matching environment configuration; do not use test keys in production.
-- The application sends confirmation emails through Brevo's transactional API, not Supabase Auth's built-in mailer. The production server checks Turnstile action and hostname, and caps verification send attempts at 250 per UTC day. Brevo's free 300/day allowance is shared with other messages and does not guarantee immediate delivery.
+- No automated email provider, sender mailbox, or email DNS changes are required. The server checks Turnstile action and hostname.
 
 Set these Edge Function secrets through the Supabase dashboard or CLI; replace placeholders locally:
 
 ```bash
 supabase secrets set PUBLIC_SITE_URL=https://form.balochcoder.com
-supabase secrets set BREVO_API_KEY=YOUR_PRIVATE_BREVO_KEY
-supabase secrets set SENDER_EMAIL=YOUR_VERIFIED_SENDER_EMAIL
 supabase secrets set TURNSTILE_SECRET_KEY=YOUR_PRIVATE_TURNSTILE_SECRET
 supabase secrets set CAMPAIGN_SLUG=student-voice
 ```
@@ -104,24 +101,36 @@ A subsequent Git push can trigger a Pages deployment. Database migrations and fu
 
 1. Review the privacy notice and prize promotion rules with applicable local requirements, especially participation by minors. Finalize the age/guardian-consent process, email sharing policy, prize claim deadline, eligibility and any redraw procedure. A checkbox is only a self-attestation, not verified guardian consent. Revise the UI and operational process as required.
 2. Sign in as the owner and open **Campaign**. In **Review campaign rules**, choose the prize-claim window and deletion deadline. The editor generates both English and Urdu privacy notices and prize rules, with no manual text fields or placeholders. Preview both languages and confirm review, then **Save & approve rules**. The public legal pages render the saved version. The application does not automatically enforce a prize claim deadline or delete data; organize these processes yourself. Previously approved documents are kept until the owner explicitly approves a replacement.
-3. Set the campaign dates in Pakistan time and **Save schedule** if changed. The publish checklist shows unsaved dates, missing review, expired closing time and missing email/bot protection secrets. Do not publish a live campaign while the public URL points to localhost.
-4. Once ready, **Publish campaign**. The backend permits submissions only from scheduled opening until closing. Manual closure stops both new submissions and unfinished verification; there is no grace period. Rules and their recorded version are locked after publishing.
+3. Set the campaign dates in Pakistan time and **Save schedule** if changed. The publish checklist shows unsaved dates, missing review, expired closing time and missing bot protection secret. Do not publish a live campaign while the public URL points to localhost.
+4. Once ready, **Publish campaign**. The backend permits submissions only from scheduled opening until closing. Manual closure stops new submissions. Rules and their recorded version are locked after publishing.
 
-For an existing installation, the structured editor uses the same approval API. If the campaign review migration has already been applied and the updated Edge Function deployed, simply pull the new frontend and restart the dev server. Otherwise, run `supabase db push --remote` and `supabase functions deploy student-voice --no-verify-jwt --use-api` first. Do not manually mark rules reviewed.
+### Update an existing installation
+
+Pull the latest code, apply the direct-submissions migration, then deploy the Edge Function before restarting the frontend:
+
+```bash
+git pull origin main
+npx supabase db push --remote
+npx supabase functions deploy student-voice --no-verify-jwt --use-api
+npm run dev
+```
+
+The migration keeps accounts, schedules and survey records. It resets approval for draft campaigns only; approve the generated privacy notice and draw rules again before publishing. Published campaigns retain their original eligibility and rule version; the retired verification workflow cannot accept new entries. If an older campaign is already published, preserve its data and close it before creating a new direct-submission campaign. Do not manually change published rules or mark addresses verified.
+
+No Brevo secrets or DNS edits are needed. Keep the existing Supabase and Turnstile settings. Test with a separate test project or disposable campaign before recruiting students. Do not manually mark rules reviewed.
 
 ## 7. Live smoke-test checklist (test project, not real students)
 
-- Verify a submission using an email you control; check receipt and expiry.
-- Confirm the verified response adds exactly one entry and one count. Reusing the same verified email must not add a response or entry.
+- Submit a complete survey using an email you control; confirm immediate success without email confirmation.
+- Confirm the accepted response adds exactly one entry and one count. Reusing the same email (including different capitalization) must not add a response or entry.
 - Confirm a no-problem response is eligible and does not require made-up details.
-- Request a new verification link from /resend after the cooldown. Check that it invalidates the old link without creating a new response.
 - Check the public counter without login. Inspect network responses: no individual data or email should appear.
 - Send a malformed request, an invalid Turnstile token, and an unauthorized admin request. They must fail.
 - Verify that a permitted admin can filter, tag and export research records; the export excludes contact fields and guards CSV formulas. Review free text before sharing.
 - Verify anonymous visitors see only the admin sign-in screen, an unprivileged Auth account receives access denied without dashboard data, and a revoked owner loses dashboard access on subsequent requests.
-- Use a disposable campaign/DB to close, confirm pending links fail, and run one draw after the draw time. Attempt a second draw; it must fail. The winner must be an eligible verified entry.
+- Use a disposable campaign/DB to close, confirm new submissions fail, and run one draw after the draw time. Attempt a second draw; it must fail. The winner must be an eligible entry.
 - Confirm English and Urdu on a real Android device with a slow connection; pilot with appropriately consented students and measure completion time.
-- Use the free quota dashboards and confirm email delivery capacity.
+- Use the free quota dashboards to monitor database and Edge Function usage.
 
 Do not perform a real draw while testing. In production, export appropriately de-identified data after the campaign, contact the winner manually, and record the award once paid. If a winner cannot claim, follow pre-published rules; V1 intentionally does not allow redraws.
 
@@ -139,5 +148,5 @@ Review backups, provider logs and data deletion requirements too. Supabase free 
 
 ## 9. Infrastructure and limitations
 
-The target stack is designed for zero infrastructure subscription cost within provider free tiers. Recheck published limits and account eligibility before launch. The first practical constraint is verification email availability, not the frontend. One email per campaign means shared guardian emails require a deliberate eligibility/consent policy before launch. V1 supports configuring one campaign slug; additional campaigns require a controlled database record and configuration update (no campaign-builder UI yet).
+The target stack is designed for zero infrastructure subscription cost within provider free tiers. Recheck published limits and account eligibility before launch. Email ownership is not verified, so a submitted address might not belong to the student. Confirm the winner’s claim manually before awarding the prize. One email per campaign means shared guardian emails require a deliberate eligibility/consent policy before launch. V1 supports configuring one campaign slug; additional campaigns require a controlled database record and configuration update (no campaign-builder UI yet).
 

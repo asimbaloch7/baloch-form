@@ -5,6 +5,7 @@ import { HttpError, missingSubmissionServices, requiredEnv, type Db } from './se
 interface CampaignRow {
   id: string; title: string; status: 'draft' | 'active' | 'closed' | 'completed';
   opens_at: string; closes_at: string; draw_at: string; closed_at: string | null;
+  submission_mode: Campaign['submissionMode'];
   reward: number; terms_version: string; rules_reviewed: boolean;
   legal_documents: unknown; rules_reviewed_at: string | null; rules_reviewed_by: string | null;
 }
@@ -22,9 +23,9 @@ export function effectiveStatus(row: CampaignRow): CampaignStatus {
 
 export async function getPublicCampaign(db: Db, row: CampaignRow): Promise<Campaign> {
   const { count, error } = await db.from('prize_entries').select('id', { count: 'exact', head: true }).eq('campaign_id', row.id);
-  if (error) throw new Error('Unable to count verified responses.');
+  if (error) throw new Error('Unable to count accepted responses.');
   return {
-    id: row.id, title: row.title, status: effectiveStatus(row), opensAt: row.opens_at,
+    id: row.id, title: row.title, status: effectiveStatus(row), submissionMode: row.submission_mode, opensAt: row.opens_at,
     closesAt: row.closed_at ?? row.closes_at, drawAt: row.draw_at, reward: row.reward,
     termsVersion: row.terms_version, count: count ?? 0,
     legal: row.rules_reviewed ? parseLegalDocuments(row.legal_documents) : null,
@@ -44,15 +45,15 @@ export async function getAdminOverview(db: Db, row: CampaignRow): Promise<AdminO
   if (campaign.count > 10000) throw new HttpError(409, 'This campaign exceeds the dashboard limit of 10,000 responses. Export via a secured database query or implement server-side pagination.');
   const size = 250;
   for (let offset = 0; offset < campaign.count; offset += size) {
-    const { data, error } = await db.from('survey_responses').select('id,answers,created_at,verified_at,category')
-      .eq('campaign_id', row.id).not('verified_at', 'is', null)
-      .order('verified_at', { ascending: false }).order('id').range(offset, offset + size - 1);
+    const { data, error } = await db.from('survey_responses').select('id,answers,created_at,accepted_at,category')
+      .eq('campaign_id', row.id).not('accepted_at', 'is', null)
+      .order('accepted_at', { ascending: false }).order('id').range(offset, offset + size - 1);
     if (error) throw new Error('Unable to load responses.');
-    for (const r of data ?? []) responses.push({ id: r.id, answers: r.answers, createdAt: r.created_at, verifiedAt: r.verified_at, category: r.category });
+    for (const r of data ?? []) responses.push({ id: r.id, answers: r.answers, createdAt: r.created_at, acceptedAt: r.accepted_at, category: r.category });
   }
   const [pending, today, result] = await Promise.all([
-    db.from('survey_responses').select('id', { count: 'exact', head: true }).eq('campaign_id', row.id).is('verified_at', null),
-    db.from('survey_responses').select('id', { count: 'exact', head: true }).eq('campaign_id', row.id).gte('verified_at', pakistanMidnight()),
+    db.from('survey_responses').select('id', { count: 'exact', head: true }).eq('campaign_id', row.id).is('accepted_at', null),
+    db.from('survey_responses').select('id', { count: 'exact', head: true }).eq('campaign_id', row.id).gte('accepted_at', pakistanMidnight()),
     db.from('lucky_draws').select('*').eq('campaign_id', row.id).maybeSingle(),
   ]);
   if (pending.error || today.error || result.error) throw new Error('Unable to load campaign metrics.');

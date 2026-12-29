@@ -7,7 +7,7 @@ import { Alert } from '../../components/Status';
 import { formatDate, fromPakistanTime, toPakistanTime } from '../../lib/format';
 
 const serviceLabels: Record<string, string> = {
-  BREVO_API_KEY: 'Brevo API key', SENDER_EMAIL: 'Verified sender email', TURNSTILE_SECRET_KEY: 'Cloudflare Turnstile secret',
+  TURNSTILE_SECRET_KEY: 'Cloudflare Turnstile secret',
 };
 
 export function CampaignSettings({ overview, busy, act }: {
@@ -31,6 +31,7 @@ export function CampaignSettings({ overview, busy, act }: {
   const reviewSaved = Boolean(savedDocuments && validDocuments
     && legalFields.every((field) => validDocuments[field] === savedDocuments[field]));
   const blockers: string[] = [];
+  if (campaign.submissionMode !== 'direct') blockers.push('Apply the direct-submissions database migration and deploy the updated Edge Function.');
   if (scheduleDirty) blockers.push('Save your updated schedule.');
   if (Date.parse(campaign.closesAt) <= Date.now()) blockers.push('Set a closing date in the future.');
   if (!reviewSaved) blockers.push('Review and approve the generated campaign rules below.');
@@ -40,6 +41,7 @@ export function CampaignSettings({ overview, busy, act }: {
   return <>
     <section className="admin-card">
       <div className="card-heading"><div><h2>Campaign settings</h2><p>All dates are in Pakistan Standard Time.</p></div><span className={`status-tag ${campaign.status}`}>{campaign.status}</span></div>
+      {!draft && campaign.submissionMode === 'email_verified' && <Alert>This campaign was published with the previous email-verification rules. New submissions are paused; its existing entries and draw rules are preserved.</Alert>}
       <form onSubmit={(e) => {
         e.preventDefault(); setError('');
         try {
@@ -59,8 +61,8 @@ export function CampaignSettings({ overview, busy, act }: {
           <div className="publish-checklist" role="status">
             <strong>{blockers.length ? 'Before publishing' : 'Ready to publish'}</strong>
             {blockers.length ? <ul>{blockers.map((item) => <li key={item}>{item}</li>)}</ul>
-              : <p>Rules are approved, the schedule is saved and required service configuration is present. Verify live email delivery before sharing the survey.</p>}
-            {localOnly && <p className="notice">Development only: verification links point to localhost. Do not invite real participants until the public domain and production services are configured.</p>}
+              : <p>Rules are approved, the schedule is saved and required service configuration is present. Test a complete submission before sharing the survey.</p>}
+            {localOnly && <p className="notice">Development only: the public site URL points to localhost. Do not invite real participants until the public domain and production services are configured.</p>}
           </div>
           <div className="action-row">
             <button className="button outline" disabled={busy || !scheduleDirty}>Save schedule</button>
@@ -69,7 +71,7 @@ export function CampaignSettings({ overview, busy, act }: {
             }}>Publish campaign</button>
           </div>
         </>}
-        {['active', 'scheduled'].includes(campaign.status) && <div className="action-row"><button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm('Close the survey now? Pending verifications will no longer qualify.')) act({ action: 'admin.close' }); }}>Close submissions</button></div>}
+        {['active', 'scheduled'].includes(campaign.status) && <div className="action-row"><button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm('Close the survey now? New responses will no longer be accepted.')) act({ action: 'admin.close' }); }}>Close submissions</button></div>}
         {['closed', 'completed'].includes(campaign.status) && <p className="muted">Submissions are closed. The draw cannot be rerun.</p>}
       </form>
     </section>
@@ -99,7 +101,7 @@ export function CampaignSettings({ overview, busy, act }: {
           </div>
           <div className="policy-summary">
             <strong>Participation and prize eligibility</strong>
-            <p>Matric, intermediate and university students; one verified email per campaign. Under-18 students need guardian permission and their guardian’s email. One winner, no redraw.</p>
+            <p>Matric, intermediate and university students; one submission per email address per campaign. Email ownership is not verified. Under-18 students need guardian permission and their guardian’s email. One winner, no redraw.</p>
           </div>
         </> : <div className="action-row">
           <button type="button" className="button outline" disabled={busy} onClick={() => { setEditingRules(true); setConfirmed(false); }}>Change policy settings</button>

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mockBackend, verificationToken } from './mockBackend';
+import { mockBackend } from './mockBackend';
 
 async function signIn(page: Page, email: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
@@ -7,7 +7,7 @@ async function signIn(page: Page, email: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-test('full survey validates, submits to the API, resends, and increments the public verified count', async ({ page }) => {
+test('full survey submits without email confirmation and increments the public count immediately', async ({ page }) => {
   const backend = await mockBackend(page);
   await page.goto('/');
   await page.getByRole('link', { name: 'Start the 5-minute survey' }).click();
@@ -33,19 +33,13 @@ test('full survey validates, submits to the API, resends, and increments the pub
   await page.getByLabel('I agree to the privacy notice and prize draw rules.').check();
   await expect(page.getByText('Security check complete')).toBeVisible();
   await page.getByRole('button', { name: 'Submit & enter draw' }).click();
-  await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-  await page.getByRole('link', { name: 'Request a new verification link' }).click();
-  await page.getByLabel('Email used in your survey').fill('student@example.com');
-  await expect(page.getByText('Security check complete')).toBeVisible();
-  await page.getByRole('button', { name: 'Request verification email' }).click();
-  await expect(page.getByText(/If there is an eligible pending submission/)).toBeVisible();
-  await page.goto('/verify?token=' + verificationToken);
-  await page.getByRole('button', { name: 'Confirm email' }).click();
-  await expect(page.getByRole('heading', { name: 'You’re entered!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thank you for participating!' })).toBeVisible();
   await page.getByRole('link', { name: 'View participation' }).click();
   await expect(page.getByRole('heading', { name: 'Every voice counts.' })).toBeVisible();
   await expect(page.locator('.stats-card strong')).toHaveText('1');
-  expect(backend.actions).toEqual(expect.arrayContaining(['submit', 'resend', 'verify']));
+  expect(backend.actions).toContain('submit');
+  expect(backend.actions).not.toContain('resend');
+  expect(backend.actions).not.toContain('verify');
 });
 
 test('no-problem path needs guardian permission for minors, supports Urdu and fits a mobile viewport', async ({ page }) => {
@@ -74,7 +68,7 @@ test('authorized admin filters, tags, exports, and respects closing and schedule
   await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
   expect(backend.actions).not.toContain('admin.overview');
   await signIn(page, 'owner@example.test');
-  await expect(page.getByText('Verified responses', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Student responses', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Responses', exact: true }).click();
   await page.getByLabel('Education level').selectOption('matric');
   await expect(page.getByText('1 matching responses')).toBeVisible();
@@ -126,7 +120,7 @@ test('revocation removes already displayed private data', async ({ page }) => {
   const backend = await mockBackend(page, true);
   await page.goto('/admin');
   await signIn(page, 'owner@example.test');
-  await expect(page.getByText('Verified responses', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Student responses', { exact: true }).first()).toBeVisible();
   backend.revokeAdmin();
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
@@ -134,7 +128,7 @@ test('revocation removes already displayed private data', async ({ page }) => {
 });
 
 
-test('draft campaign generates bilingual policies, requires review, saved dates and delivery configuration before publish', async ({ page }) => {
+test('draft campaign generates bilingual policies, requires review, saved dates and bot protection configuration before publish', async ({ page }) => {
   const backend = await mockBackend(page, false, true);
   await page.goto('/admin');
   await signIn(page, 'owner@example.test');
@@ -142,7 +136,7 @@ test('draft campaign generates bilingual policies, requires review, saved dates 
   const publish = page.getByRole('button', { name: 'Publish campaign' });
   await expect(publish).toBeDisabled();
   await expect(page.getByText(/Review and approve the generated campaign rules/)).toBeVisible();
-  await expect(page.getByText(/Brevo API key/)).toBeVisible();
+  await expect(page.getByText(/Cloudflare Turnstile secret/)).toBeVisible();
   const approve = page.getByRole('button', { name: 'Save & approve rules' });
   await expect(approve).toBeDisabled();
   await expect(page.locator('textarea')).toHaveCount(0);
@@ -171,7 +165,7 @@ test('draft campaign generates bilingual policies, requires review, saved dates 
   await expect(approve).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel changes' }).click();
   await expect(page.locator('.policy-preview-document').getByText(/14 calendar days/)).toBeVisible();
-  backend.configureEmail();
+  backend.configureProtection();
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(publish).toBeEnabled();
   const opens = page.getByLabel('Opens', { exact: true });

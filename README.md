@@ -2,7 +2,7 @@
 
 A mobile-first education problem-discovery platform for matric, intermediate and university students in Pakistan.
 
-**Status:** Production-oriented V1. All submission, verification, participant count, admin and draw operations use the real Supabase backend. Missing configuration fails closed; there is no demo/admin bypass. Configure Supabase, Brevo and Turnstile before launch.
+**Status:** Production-oriented V1. All submission, participant count, admin and draw operations use the real Supabase backend. Missing configuration fails closed; there is no demo/admin bypass. Configure Supabase and Turnstile before launch.
 
 ## Quick start
 
@@ -16,9 +16,7 @@ npm run dev
 Copy `.env.example` to `.env.local` and enter your public Supabase and Turnstile values (see DEPLOYMENT.md). Start Vite and open the localhost URL:
 - `/` — student-facing campaign landing page.
 - `/survey` — five-step bilingual questionnaire.
-- `/statistics` — public verified-response counter.
-- `/verify` — verification confirmation screen.
-- `/resend` — request a fresh verification link for an existing pending submission.
+- `/statistics` — public submission counter.
 - `/admin` — login page for the owner; the dashboard is loaded only after server authorization.
 - `/privacy` and `/rules` — draft legal notices, **to be reviewed before launch**.
 
@@ -48,13 +46,13 @@ student-voice/
 │   │   ├── survey/           # Form orchestration, steps and field controls
 │   │   └── admin/            # Auth, analytics, classification, export and draw
 │   ├── lib/                   # API client, configuration, formatting
-│   ├── pages/                 # Public landing, statistics, verification, legal
+│   ├── pages/                 # Public landing, statistics, legal
 │   ├── main.tsx               # Routes and lazy-loaded feature entry points
 │   └── styles.css              # Tailwind setup, design tokens and component styles
 ├── supabase/
 │   ├── functions/
 │   │   ├── _shared/           # Shared survey types, validation and API contracts
-│   │   └── student-voice/     # Request routing, authentication, email and data services
+│   │   └── student-voice/     # Request routing, authentication and data services
 │   ├── migrations/            # Private schema and transactional state changes
 │   └── config.toml
 ├── scripts/                   # Trusted, local first-owner bootstrap
@@ -67,11 +65,11 @@ student-voice/
 - React + TypeScript + Vite; Tailwind plus centralized CSS for reusable styling.
 - UK/PK English and Urdu public UI with proper right-to-left layout. Admin is English.
 - Supabase PostgreSQL, secure Edge Function, and admin-only Supabase Auth.
-- No account signup for students: email confirmation is a single purpose-specific link.
-- One verified email per campaign in V1. This is not person-level identity proof. It may exclude siblings sharing a guardian email; resolve an appropriate exception/consent process before recruiting minors.
+- No account signup or email confirmation for students. A complete submission is saved immediately with its prize entry in one database transaction.
+- One accepted response per normalized email address per campaign. Email ownership is not verified; multiple or borrowed email addresses cannot be ruled out. It may exclude siblings sharing a guardian email; resolve an appropriate exception/consent process before recruiting minors.
 - A student who reports no significant problem remains equally eligible. The form skips irrelevant follow-up steps.
-- The public counter is a read-only, aggregate count of verified responses and refreshes once per minute. It is not a verified count of distinct people.
-- The email field and verification token are never part of research exports or the public endpoint. Student free-text may still contain incidental personal information: review/redact before sharing externally.
+- The public counter is a read-only, aggregate count of accepted responses and refreshes once per minute. It is not a verified count of distinct people.
+- The email field are never part of research exports or the public endpoint. Student free-text may still contain incidental personal information: review/redact before sharing externally.
 - No frontend secrets. All mutations use the Edge Function. The database uses RLS and private table grants, plus server-side admin allowlisting of a confirmed Auth UUID. Every admin action repeats verification; the Admin footer link grants no access. The first owner setup requires the service role and refuses to authorize another owner. Admin session storage is tab-scoped; closing the tab ends its browser session.
 - Auth SDK, admin dashboard, and survey feature are loaded separately to reduce the initial browser bundle.
 - Winner selection happens inside a PostgreSQL transaction with rejection sampling from cryptographic random bytes, saved with a snapshot hash and unique one-draw-per-campaign constraint.
@@ -85,6 +83,6 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for exact environment variables, admin bootst
 
 ## Current scope and extension points
 
-V1 supports one configured campaign slug. The schema is campaign-aware, but a campaign builder and multi-campaign management UI are not implemented. The admin dashboard reads up to 10,000 verified records in batches; use server-side pagination and aggregated reports if growing beyond that scale. No automatic personal-data purge or redraw flow is implemented; see the retention procedure in the deployment guide. The verification link expires after one hour or at closure, and a pending participant may request a fresh link from /resend after the 60-second cooldown. Email delivery is capped at 250 attempts per UTC day to preserve the free email allowance; free-tier quotas and provider approval must be rechecked at deployment. A full live integration smoke test is required using test contacts and actual secrets before opening.
+V1 supports one configured campaign slug. The schema is campaign-aware, but a campaign builder and multi-campaign management UI are not implemented. The admin dashboard reads up to 10,000 accepted records in batches; use server-side pagination and aggregated reports if growing beyond that scale. No automatic personal-data purge or redraw flow is implemented; see the retention procedure in the deployment guide. No automated mail provider or email-specific quota is required. Supabase and Turnstile limits still apply. A full live integration smoke test is required using test contacts and actual secrets before opening.
 
 This project uses no paid UI or runtime services by design; the organizer's existing domain renewal and prize are separate expenses.

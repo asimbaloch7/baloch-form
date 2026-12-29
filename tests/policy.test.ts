@@ -19,11 +19,13 @@ describe('structured campaign policies', () => {
       else expect(documents.privacyEn).toContain('as soon as all three conditions are met');
     }
   });
-  it('uses the explicit default and describes the actual guardian and verified-email behavior', () => {
+  it('uses the explicit default and describes the actual guardian and direct-submission behavior', () => {
     const documents = generatePolicyDocuments(defaultPolicySettings);
     expect(documents.rulesEn).toContain('7 calendar days');
     expect(documents.rulesEn).toContain('one recorded random draw');
     expect(documents.privacyEn).toContain('does not independently verify');
     expect(documents.privacyEn).toContain('prize administration');
+    expect(documents.privacyEn).toContain('email ownership is not verified');
+    expect(documents.rulesEn).toContain('No extra registration or email confirmation is required');
   });
 });
