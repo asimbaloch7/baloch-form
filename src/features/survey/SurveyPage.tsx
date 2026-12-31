@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CircleCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleCheck, Gift, UsersRound } from 'lucide-react';
 import { initialAnswers, validateStep, type SurveyAnswers, type Errors } from '../../../supabase/functions/_shared/survey';
 import { useCampaign } from '../../lib/useCampaign';
+import { formatDate, pkr } from '../../lib/format';
 import { useLanguage } from '../../components/Language';
 import { BackgroundStep, ProblemStep, ImpactStep, SolutionStep, FinalStep } from './SurveySteps';
 import { request } from '../../lib/api';
@@ -11,12 +12,12 @@ import { Alert, Loading } from '../../components/Status';
 
 const stepNames = [
   ['About you', 'آپ کے بارے میں'], ['Your problem', 'آپ کا مسئلہ'],
-  ['The impact', 'مسئلے کا اثر'], ['Current solutions', 'موجودہ حل'], ['Final step', 'آخری مرحلہ'],
+  ['Its impact', 'مسئلے کا اثر'], ['Current solutions', 'موجودہ حل'], ['Final step', 'آخری مرحلہ'],
 ] as const;
 
 export function SurveyPage() {
   const { t, language } = useLanguage();
-  const { campaign, error: loadError } = useCampaign();
+  const { campaign, error: loadError, refresh } = useCampaign();
   const [a, setAnswers] = useState<SurveyAnswers>({ ...initialAnswers });
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState<Errors>({});
@@ -60,25 +61,42 @@ export function SurveyPage() {
   }
   if (sent) return <div className="container narrow page-space"><section className="form-card centered"><CircleCheck className="success-icon" size={52}/>
     <h1>{t('Thank you for participating!', 'شرکت کرنے کا شکریہ!')}</h1>
-    <p>{t('Your submission is complete. If this is your first eligible response using this email, it is recorded and automatically entered in the draw. No email confirmation is needed.', 'آپ کا جواب جمع ہو گیا ہے۔ اگر اس ای میل سے یہ پہلا اہل جواب ہے تو اسے ریکارڈ کرکے خود بخود قرعہ اندازی میں شامل کیا گیا ہے۔ ای میل کی تصدیق ضروری نہیں۔')}</p>
+    <p>{t('Your first eligible response enters the draw automatically. No email confirmation needed.', 'آپ کا پہلا اہل جواب خود بخود قرعہ اندازی میں شامل ہوگا۔ ای میل کی تصدیق ضروری نہیں۔')}</p>
     <Link className="secondary-link" to="/statistics">{t('View participation', 'شرکت دیکھیں')}<ArrowRight size={17}/></Link>
   </section></div>;
-  if (loadError || !campaign || campaign.status !== 'active' || campaign.submissionMode !== 'direct') return <div className="container narrow page-space">
-    {loadError ? <Alert>{loadError}</Alert> : !campaign ? <Loading/> : <section className="form-card"><h1>{t('Survey is not accepting responses', 'سروے جوابات قبول نہیں کر رہا')}</h1><Link className="button outline" to="/">{t('Back home', 'ہوم پر واپس')}</Link></section>}
+  if (loadError || !campaign) return <div className="container survey-page">
+    <section className="form-card">
+      {loadError ? <><Alert>{loadError}</Alert><button className="button outline" onClick={() => void refresh()}>{t('Try again', 'دوبارہ کوشش کریں')}</button></> : <Loading>{t('Loading survey…', 'سروے لوڈ ہو رہا ہے…')}</Loading>}
+    </section>
   </div>;
-  const props = { a, update, errors, reward: campaign.reward };
-  return <div className="container survey-layout page-space">
-    <aside className="survey-sidebar">
-      <Link to="/" className="secondary-link"><ArrowLeft size={16}/>{t('Back to home', 'ہوم پر واپس')}</Link>
-      <h2>{t('Your experience matters.', 'آپ کا تجربہ اہم ہے۔')}</h2>
-      <p>{t('Real answers help us identify real problems. There are no right or wrong responses.', 'حقیقی جوابات ہمیں حقیقی مسائل سمجھنے میں مدد دیتے ہیں۔ کوئی جواب درست یا غلط نہیں۔')}</p>
-      <ol className="steps-list">{stepNames.map((name, index) => <li key={name[0]} className={step === index + 1 ? 'current' : step > index + 1 ? 'complete' : ''}><span>{index + 1}</span>{name[language === 'en' ? 0 : 1]}</li>)}</ol>
-      <div className="sidebar-privacy"><ShieldCheck size={20}/><span>{t('Your individual answers remain private.', 'آپ کے انفرادی جوابات خفیہ رہیں گے۔')}</span></div>
-    </aside>
+  if (campaign.status !== 'active' || campaign.submissionMode !== 'direct') return <div className="container survey-page">
+    <section className="form-card centered">
+      <h1>{campaign.status === 'scheduled' ? t('Survey opens soon', 'سروے جلد شروع ہوگا') : campaign.status === 'closed' || campaign.status === 'completed' ? t('Survey is closed', 'سروے بند ہو چکا ہے') : t('Survey is not open yet', 'سروے ابھی شروع نہیں ہوا')}</h1>
+      {campaign.status === 'scheduled' && <p>{formatDate(campaign.opensAt)} PKT</p>}
+      <p>{campaign.count.toLocaleString()} {t('student responses', 'طلبہ کے جوابات')}</p>
+      <Link className="button outline" to="/statistics">{t('View participation', 'شرکت دیکھیں')}<ArrowRight size={17}/></Link>
+    </section>
+  </div>;
+
+  const props = { a, update, errors };
+  const StepHeading = step === 1 ? 'h2' : 'h1';
+  return <div className="container survey-page">
+    {step === 1 && <section className="survey-intro" aria-labelledby="survey-title">
+      <h1 id="survey-title">{t('Student survey', 'طلبہ کا سروے')}</h1>
+      <p>{t('Help us solve real student problems. About 5 minutes.', 'طلبہ کے حقیقی مسائل حل کرنے میں ہماری مدد کریں۔ تقریباً 5 منٹ۔')}</p>
+      <div className="survey-meta">
+        <span className="survey-prize"><Gift size={17}/>{t('One winner:', 'ایک فاتح:')} <strong dir="ltr">{pkr(campaign.reward)}</strong></span>
+        <span className="survey-count" aria-live="polite"><UsersRound size={17}/><strong>{campaign.count.toLocaleString()}</strong> {t('responses', 'جوابات')}</span>
+      </div>
+      <div className="survey-dates">
+        <span>{t('Closes', 'اختتام')}: {formatDate(campaign.closesAt)} PKT</span>
+        <span>{t('Draw', 'قرعہ اندازی')}: {formatDate(campaign.drawAt)} PKT</span>
+      </div>
+    </section>}
     <section className="form-card survey-card">
-      <div className="progress-label"><span>{t('Step', 'مرحلہ')} {step} / 5</span><span>{step * 20}%</span></div>
-      <div className="progress-track"><div style={{ width: `${step * 20}%` }}/></div>
-      <h1 ref={heading} tabIndex={-1}>{stepNames[step - 1][language === 'en' ? 0 : 1]}</h1>
+      <div className="progress-label">{t('Step', 'مرحلہ')} {step} / 5</div>
+      <div className="progress-track" role="progressbar" aria-label={t('Survey progress', 'سروے کی پیش رفت')} aria-valuemin={0} aria-valuemax={5} aria-valuenow={step}><div style={{ width: `${step * 20}%` }}/></div>
+      <StepHeading className="step-heading" ref={heading} tabIndex={-1}>{stepNames[step - 1][language === 'en' ? 0 : 1]}</StepHeading>
       <form noValidate onSubmit={(event) => { event.preventDefault(); void next(); }}>
         {step === 1 && <BackgroundStep {...props}/>}
         {step === 2 && <ProblemStep {...props}/>}

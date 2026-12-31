@@ -14,8 +14,8 @@ npm run dev
 ```
 
 Copy `.env.example` to `.env.local` and enter your public Supabase and Turnstile values (see DEPLOYMENT.md). Start Vite and open the localhost URL:
-- `/` — student-facing campaign landing page.
-- `/survey` — five-step bilingual questionnaire.
+- `/` — opens the five-step bilingual questionnaire immediately.
+- `/survey` — same questionnaire (existing shared links still work).
 - `/statistics` — public submission counter.
 - `/admin` — login page for the owner; the dashboard is loaded only after server authorization.
 - `/privacy` and `/rules` — draft legal notices, **to be reviewed before launch**.
@@ -46,7 +46,7 @@ student-voice/
 │   │   ├── survey/           # Form orchestration, steps and field controls
 │   │   └── admin/            # Auth, analytics, classification, export and draw
 │   ├── lib/                   # API client, configuration, formatting
-│   ├── pages/                 # Public landing, statistics, legal
+│   ├── pages/                 # Public statistics and legal notices
 │   ├── main.tsx               # Routes and lazy-loaded feature entry points
 │   └── styles.css              # Tailwind setup, design tokens and component styles
 ├── supabase/

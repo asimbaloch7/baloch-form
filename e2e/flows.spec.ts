@@ -10,7 +10,12 @@ async function signIn(page: Page, email: string) {
 test('full survey submits without email confirmation and increments the public count immediately', async ({ page }) => {
   const backend = await mockBackend(page);
   await page.goto('/');
-  await page.getByRole('link', { name: 'Start the 5-minute survey' }).click();
+  await expect(page.getByRole('heading', { name: 'Student survey', exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'University', exact: true })).toBeVisible();
+  await expect(page.getByText('One winner:')).toBeVisible();
+  await expect(page.getByText('0 responses', { exact: true })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+  await expect(page.getByRole('link', { name: 'Start the 5-minute survey' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('Choose your education level.')).toBeVisible();
   await page.getByLabel('University', { exact: true }).check();
@@ -35,7 +40,7 @@ test('full survey submits without email confirmation and increments the public c
   await page.getByRole('button', { name: 'Submit & enter draw' }).click();
   await expect(page.getByRole('heading', { name: 'Thank you for participating!' })).toBeVisible();
   await page.getByRole('link', { name: 'View participation' }).click();
-  await expect(page.getByRole('heading', { name: 'Every voice counts.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Participation', exact: true })).toBeVisible();
   await expect(page.locator('.stats-card strong')).toHaveText('1');
   expect(backend.actions).toContain('submit');
   expect(backend.actions).not.toContain('resend');
@@ -60,6 +65,19 @@ test('no-problem path needs guardian permission for minors, supports Urdu and fi
   await page.getByRole('button', { name: 'اردو' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 320, height: 680 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('unpublished campaign shows only status and public participation, not survey questions', async ({ page }) => {
+  await mockBackend(page, false, true);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Survey is not open yet' })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await page.getByRole('link', { name: 'View participation' }).click();
+  await expect(page.getByRole('heading', { name: 'Participation', exact: true })).toBeVisible();
+  await expect(page.locator('.stats-card strong')).toHaveText('0');
+  await expect(page.getByRole('link', { name: 'Take the survey' })).toHaveCount(0);
 });
 
 test('authorized admin filters, tags, exports, and respects closing and scheduled draw', async ({ page }) => {

@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { LanguageProvider } from './components/Language';
 import { Layout } from './components/Layout';
-import { HomePage } from './pages/HomePage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { LegalPage } from './pages/LegalPage';
 import './styles.css';
@@ -14,13 +13,13 @@ const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><LanguageProvider><BrowserRouter><Suspense fallback={<div className="container page-space">Loading…</div>}><Routes>
     <Route element={<Layout/>}>
-      <Route index element={<HomePage/>}/>
+      <Route index element={<SurveyPage/>}/>
       <Route path="survey" element={<SurveyPage/>}/>
       <Route path="statistics" element={<StatisticsPage/>}/>
       <Route path="privacy" element={<LegalPage kind="privacy"/>}/>
       <Route path="rules" element={<LegalPage kind="rules"/>}/>
       <Route path="admin/*" element={<AdminPage/>}/>
-      <Route path="*" element={<HomePage/>}/>
+      <Route path="*" element={<SurveyPage/>}/>
     </Route>
   </Routes></Suspense></BrowserRouter></LanguageProvider></StrictMode>,
 );
