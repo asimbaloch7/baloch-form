@@ -86,3 +86,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for exact environment variables, admin bootst
 V1 supports one configured campaign slug. The schema is campaign-aware, but a campaign builder and multi-campaign management UI are not implemented. The admin dashboard reads up to 10,000 accepted records in batches; use server-side pagination and aggregated reports if growing beyond that scale. No automatic personal-data purge or redraw flow is implemented; see the retention procedure in the deployment guide. No automated mail provider or email-specific quota is required. Supabase and Turnstile limits still apply. A full live integration smoke test is required using test contacts and actual secrets before opening.
 
 This project uses no paid UI or runtime services by design; the organizer's existing domain renewal and prize are separate expenses.
+
+## AI agent and developer handover
+
+Start with [AGENTS.md](AGENTS.md), the shared project and contributor guide. Claude Code, Gemini and GitHub Copilot have small adapter instruction files pointing to the same guide. The linked engineering documents cover architecture, persistence, development commands, deployment, roadmap and known issues. They distinguish current source from future plans and unverified live behavior.
